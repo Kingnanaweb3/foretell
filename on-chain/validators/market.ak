@@ -1,12 +1,22 @@
 use aiken/collection/dict
 use aiken/collection/list
-use cardano/address
-use cardano/assets.{AssetName, PolicyId, from_asset, quantity_of}
-use cardano/transaction.{InlineDatum, Output, OutputReference, Transaction, placeholder}
+use aiken/interval.{Finite}
+use cardano/address.{Address}
+use cardano/assets.{
+  AssetName, PolicyId, add, from_asset, from_lovelace, lovelace_of, quantity_of,
+}
+use cardano/transaction.{
+  InlineDatum, Input, Output, OutputReference, Transaction, ValidityRange,
+  placeholder,
+}
 use foretell/ids.{market_id}
-use foretell/types.{Close, CreateMarket, MarketDatum, MintAction, Open}
+use foretell/mocks
 use foretell/mocks.{a_market, market_output}
-use foretell/types.{Finalised, Yes}
+use foretell/types.{
+  Challenge, Close, Confirm, CreateMarket, Decide, Disputed, Expire, Finalised,
+  MarketAction, MarketDatum, MarketStatus, MintAction, Open, Propose, Resolving,
+  No, Void, Yes,
+}
 use helpers.{
   mock_input, mock_output_reference, test_policy_id, test_settings_policy,
   test_settings_token_name, with_settings,
@@ -90,14 +100,184 @@ validator market(
         }
       }
 
-      // Retiring a settled market burns its token. No settings gate: a pause
-      // must never trap funds.
+      // Retiring a market burns its token. No settings gate: a pause must
+      // never trap funds. The spend handler below is what decides whether a
+      // market may be retired at all.
       Close -> amount == -1
+    }
+  }
+
+  /// The market's own lifecycle. This is the only script that may move a
+  /// market between states, and every transition re-creates the market UTxO at
+  /// this same address carrying its identity token.
+  spend(
+    datum: Option<MarketDatum>,
+    rdmr: MarketAction,
+    own_ref: OutputReference,
+    tx: Transaction,
+  ) {
+    expect Some(m) = datum
+
+    expect Some(own_input) =
+      list.find(tx.inputs, fn(i) { i.output_reference == own_ref })
+    let own_value = own_input.output.value
+    let own_addr = own_input.output.address
+
+    // Only one market may move per transaction. Two markets sharing one
+    // continuing output would let a transition be forged for the second.
+    expect [_only_market] =
+      list.filter(tx.inputs, fn(i) { i.output.address == own_addr })
+
+    when rdmr is {
+      // ---- Open -> Resolving -------------------------------------------
+      Propose { outcome } -> {
+        expect Open = m.status
+        expect Some((next, next_lovelace)) = continuing(tx, own_addr)
+        expect Resolving { proposed, proposer, challenge_until } = next.status
+
+        and {
+          // Nothing may be proposed until trading has closed.
+          after(tx.validity_range, m.deadline),
+          list.has(tx.extra_signatories, m.resolver),
+          proposer == m.resolver,
+          proposed == outcome,
+          // The window must be real and must end before the market can be
+          // voided, or a proposal could outlive the market itself.
+          challenge_until > m.deadline,
+          challenge_until <= m.resolve_by,
+          // The resolver's bond is added to the market UTxO.
+          next_lovelace >= lovelace_of(own_value) + m.bond,
+          unchanged_terms(m, next),
+        }
+      }
+
+      // ---- Resolving -> Disputed ---------------------------------------
+      Challenge -> {
+        expect Resolving { proposed, proposer, challenge_until } = m.status
+        expect Some((next, next_lovelace)) = continuing(tx, own_addr)
+        expect Disputed { proposed: d_proposed, proposer: d_proposer, challenger } =
+          next.status
+        expect [challenger_signed, ..] = tx.extra_signatories
+
+        and {
+          // Disputes close when the window does.
+          before(tx.validity_range, challenge_until),
+          d_proposed == proposed,
+          d_proposer == proposer,
+          challenger == challenger_signed,
+          list.has(tx.extra_signatories, challenger),
+          // Matching bond, so disputing is not free.
+          next_lovelace >= lovelace_of(own_value) + m.bond,
+          unchanged_terms(m, next),
+        }
+      }
+
+      // ---- Resolving -> Finalised (unchallenged) -----------------------
+      Confirm -> {
+        expect Resolving { proposed, .. } = m.status
+        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Finalised { outcome } = next.status
+
+        and {
+          // Only once the window has closed.
+          after(tx.validity_range, challenge_end(m.status)),
+          outcome == proposed,
+          unchanged_terms(m, next),
+        }
+      }
+
+      // ---- Disputed -> Finalised ---------------------------------------
+      Decide { outcome } -> {
+        expect Disputed { .. } = m.status
+        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Finalised { outcome: settled } = next.status
+
+        let signed_by_committee =
+          list.count(
+            m.committee,
+            fn(member) { list.has(tx.extra_signatories, member) },
+          )
+
+        and {
+          settled == outcome,
+          signed_by_committee >= m.quorum,
+          unchanged_terms(m, next),
+        }
+      }
+
+      // ---- anything -> Void --------------------------------------------
+      Expire -> {
+        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Void = next.status
+
+        and {
+          // Only once the market is genuinely out of time. Permissionless:
+          // an absent resolver must not be able to freeze every position.
+          after(tx.validity_range, m.resolve_by),
+          not_terminal(m.status),
+          unchanged_terms(m, next),
+        }
+      }
     }
   }
 
   else(_) {
     fail
+  }
+}
+
+/// The market UTxO re-created at the same address, with its new datum.
+fn continuing(tx: Transaction, own_addr: Address) -> Option<(MarketDatum, Int)> {
+  expect [out] = list.filter(tx.outputs, fn(o) { o.address == own_addr })
+  expect InlineDatum(raw) = out.datum
+  expect next: MarketDatum = raw
+  Some((next, lovelace_of(out.value)))
+}
+
+/// Everything except `status` is fixed for the life of the market. Without
+/// this, a transition could quietly rewrite the question, the committee or the
+/// deadline while changing state.
+fn unchanged_terms(m: MarketDatum, next: MarketDatum) -> Bool {
+  and {
+    next.question == m.question,
+    next.rule == m.rule,
+    next.deadline == m.deadline,
+    next.resolve_by == m.resolve_by,
+    next.resolver == m.resolver,
+    next.committee == m.committee,
+    next.quorum == m.quorum,
+    next.bond == m.bond,
+  }
+}
+
+fn challenge_end(status: MarketStatus) -> Int {
+  when status is {
+    Resolving { challenge_until, .. } -> challenge_until
+    _ -> 0
+  }
+}
+
+fn not_terminal(status: MarketStatus) -> Bool {
+  when status is {
+    Finalised { .. } -> False
+    Void -> False
+    _ -> True
+  }
+}
+
+/// The transaction must be bounded and start no earlier than `t`.
+fn after(range: ValidityRange, t: Int) -> Bool {
+  when range.lower_bound.bound_type is {
+    Finite(lo) -> lo >= t
+    _ -> False
+  }
+}
+
+/// The transaction must be bounded and end no later than `t`.
+fn before(range: ValidityRange, t: Int) -> Bool {
+  when range.upper_bound.bound_type is {
+    Finite(hi) -> hi <= t
+    _ -> False
   }
 }
 
@@ -240,4 +420,249 @@ test fail_create_without_market_output() fail {
   let seed = mock_output_reference(0)
   let tx = create_tx_with(market_id(seed), 1, seed, []) |> with_settings(False)
   run_mint(CreateMarket, tx)
+}
+
+
+// ------------------------ LIFECYCLE TESTS -------------------------------------
+// ------------------------------------------------------------------------------
+
+const bond = 10_000_000
+
+const held = 5_000_000
+
+fn market_in(status: MarketStatus) -> Input {
+  Input {
+    output_reference: mock_output_reference(3),
+    output: Output {
+      ..market_output(test_policy_id, "m", MarketDatum { ..a_market(), status }),
+      value: from_lovelace(held) |> add(test_policy_id, "m", 1),
+    },
+  }
+}
+
+fn market_out(status: MarketStatus, lovelace: Int) -> Output {
+  Output {
+    ..market_output(test_policy_id, "m", MarketDatum { ..a_market(), status }),
+    value: from_lovelace(lovelace) |> add(test_policy_id, "m", 1),
+  }
+}
+
+fn life_tx(
+  from: MarketStatus,
+  to: MarketStatus,
+  out_lovelace: Int,
+  signers: List<ByteArray>,
+  range: ValidityRange,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [market_in(from)],
+    outputs: [market_out(to, out_lovelace)],
+    extra_signatories: signers,
+    validity_range: range,
+  }
+}
+
+fn run_spend(from: MarketStatus, rdmr: MarketAction, tx: Transaction) -> Bool {
+  market.spend(
+    test_settings_policy,
+    test_settings_token_name,
+    Some(MarketDatum { ..a_market(), status: from }),
+    rdmr,
+    mock_output_reference(3),
+    tx,
+  )
+}
+
+fn resolving() -> MarketStatus {
+  Resolving { proposed: Yes, proposer: mocks.maker_key, challenge_until: 7_000 }
+}
+
+fn disputed() -> MarketStatus {
+  Disputed {
+    proposed: Yes,
+    proposer: mocks.maker_key,
+    challenger: mocks.taker_key,
+  }
+}
+
+test success_propose_after_deadline() {
+  let tx =
+    life_tx(Open, resolving(), held + bond, [mocks.maker_key], interval.after(6_000))
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+/// Nothing may be proposed while offers can still be matched.
+test fail_propose_before_deadline() fail {
+  let tx =
+    life_tx(Open, resolving(), held + bond, [mocks.maker_key], interval.after(1_000))
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+/// Only the designated resolver may propose.
+test fail_propose_by_stranger() fail {
+  let tx =
+    life_tx(Open, resolving(), held + bond, [mocks.stranger_key], interval.after(6_000))
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+/// Proposing without posting the bond makes a wrong answer free.
+test fail_propose_without_bond() fail {
+  let tx = life_tx(Open, resolving(), held, [mocks.maker_key], interval.after(6_000))
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+/// The datum a proposal writes must match the outcome it claims.
+test fail_propose_recording_other_outcome() fail {
+  let lying =
+    Resolving { proposed: No, proposer: mocks.maker_key, challenge_until: 7_000 }
+  let tx = life_tx(Open, lying, held + bond, [mocks.maker_key], interval.after(6_000))
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+/// A transition must not quietly rewrite the market's terms.
+test fail_propose_rewriting_the_question() fail {
+  let tampered =
+    Output {
+      ..market_out(resolving(), held + bond),
+      datum: InlineDatum(
+        MarketDatum {
+          ..a_market(),
+          question: "a different question entirely",
+          status: resolving(),
+        },
+      ),
+    }
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [market_in(Open)],
+      outputs: [tampered],
+      extra_signatories: [mocks.maker_key],
+      validity_range: interval.after(6_000),
+    }
+  run_spend(Open, Propose { outcome: Yes }, tx)
+}
+
+test success_challenge_within_window() {
+  let tx =
+    life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(6_500))
+  run_spend(resolving(), Challenge, tx)
+}
+
+test fail_challenge_after_window() fail {
+  let tx =
+    life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(8_000))
+  run_spend(resolving(), Challenge, tx)
+}
+
+test fail_challenge_without_bond() fail {
+  let tx =
+    life_tx(resolving(), disputed(), held, [mocks.taker_key], interval.before(6_500))
+  run_spend(resolving(), Challenge, tx)
+}
+
+/// Anyone may confirm an unchallenged proposal. Leaving it to the proposer
+/// alone would let a resolver sit on an outcome they no longer like.
+test success_confirm_by_anyone_after_window() {
+  let tx =
+    life_tx(
+      resolving(),
+      Finalised { outcome: Yes },
+      held,
+      [mocks.stranger_key],
+      interval.after(7_000),
+    )
+  run_spend(resolving(), Confirm, tx)
+}
+
+test fail_confirm_before_window_closes() fail {
+  let tx =
+    life_tx(
+      resolving(),
+      Finalised { outcome: Yes },
+      held,
+      [mocks.stranger_key],
+      interval.after(6_000),
+    )
+  run_spend(resolving(), Confirm, tx)
+}
+
+/// Confirming must finalise the outcome that was actually proposed.
+test fail_confirm_flipping_the_outcome() fail {
+  let tx =
+    life_tx(
+      resolving(),
+      Finalised { outcome: No },
+      held,
+      [mocks.stranger_key],
+      interval.after(7_000),
+    )
+  run_spend(resolving(), Confirm, tx)
+}
+
+test success_decide_with_quorum() {
+  let tx =
+    life_tx(
+      disputed(),
+      Finalised { outcome: No },
+      held,
+      [mocks.maker_key, mocks.taker_key],
+      interval.after(7_500),
+    )
+  run_spend(disputed(), Decide { outcome: No }, tx)
+}
+
+/// One committee member is not a quorum of two.
+test fail_decide_below_quorum() fail {
+  let tx =
+    life_tx(
+      disputed(),
+      Finalised { outcome: No },
+      held,
+      [mocks.maker_key],
+      interval.after(7_500),
+    )
+  run_spend(disputed(), Decide { outcome: No }, tx)
+}
+
+/// Signatures from outside the committee do not count toward quorum.
+test fail_decide_with_outsiders() fail {
+  let outsider = #"9999999999999999999999999999999999999999999999999999999999"
+  let tx =
+    life_tx(
+      disputed(),
+      Finalised { outcome: No },
+      held,
+      [outsider, mocks.stranger_key],
+      interval.after(7_500),
+    )
+  run_spend(disputed(), Decide { outcome: No }, tx)
+}
+
+/// Permissionless by design: an absent resolver must not be able to freeze
+/// every position in the market.
+test success_expire_by_anyone() {
+  let tx =
+    life_tx(Open, Void, held, [mocks.stranger_key], interval.after(9_500))
+  run_spend(Open, Expire, tx)
+}
+
+test fail_expire_before_resolve_by() fail {
+  let tx =
+    life_tx(Open, Void, held, [mocks.stranger_key], interval.after(6_000))
+  run_spend(Open, Expire, tx)
+}
+
+/// A settled market must not be voided out from under its winners.
+test fail_expire_a_finalised_market() fail {
+  let tx =
+    life_tx(
+      Finalised { outcome: Yes },
+      Void,
+      held,
+      [mocks.stranger_key],
+      interval.after(9_500),
+    )
+  run_spend(Finalised { outcome: Yes }, Expire, tx)
 }

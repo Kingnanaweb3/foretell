@@ -22,6 +22,11 @@ pub type Side {
 pub type MarketStatus {
   Open
   Resolving { proposed: Side, proposer: VerificationKeyHash, challenge_until: Int }
+  Disputed {
+    proposed: Side,
+    proposer: VerificationKeyHash,
+    challenger: VerificationKeyHash,
+  }
   Finalised { outcome: Side }
   Void
 }
@@ -71,13 +76,21 @@ pub type PositionDatum {
 
 /// Market state transitions.
 pub type MarketAction {
-  /// The designated resolver proposes an outcome, under bond.
+  /// The designated resolver proposes an outcome, under bond. Open -> Resolving.
   Propose { outcome: Side }
-  /// A challenger disputes the proposal, under a larger bond.
+  /// Anyone disputes the proposal within the window, under matching bond.
+  /// Resolving -> Disputed.
   Challenge
-  /// The committee decides a challenged market, with quorum signatures.
+  /// The challenge window passed unchallenged, so the proposal stands. Anyone
+  /// may submit it — leaving this to the proposer alone would let a resolver
+  /// sit on an outcome they no longer like. Resolving -> Finalised.
+  Confirm
+  /// The committee settles a dispute with quorum signatures.
+  /// Disputed -> Finalised.
   Decide { outcome: Side }
-  /// Past `resolve_by` with no finalised outcome, anyone may void it.
+  /// Past `resolve_by` with no outcome, anyone may void it so stakes can be
+  /// refunded. Without this, an absent resolver freezes every position in the
+  /// market permanently.
   Expire
 }
 
