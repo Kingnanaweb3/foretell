@@ -4,7 +4,7 @@
 
 Built for the Cardano DevX Hackathon (Always True x IOG), December 2026. Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, scaffolded with `cardano-init`, gated by IOG's contracts-library Settings.
 
-- Landing page and app: `TODO(after deploy): link` (or run it locally with one command, below)
+- Landing page: https://foretell-liart.vercel.app and the app: https://foretell-liart.vercel.app/app (preprod; or run it locally with one command, below)
 - Pitch: `TODO: PDF or call recording link`
 
 **Team:** Kinnah Joshua Nana ([Kingnanaweb3](https://github.com/Kingnanaweb3)), solo entry.
@@ -25,6 +25,14 @@ The app reads the chain through public Koios by default. To use your own key, co
 | --- | --- |
 | `VITE_KOIOS_TOKEN` | Koios, with a free key from koios.rest for higher rate limits |
 | `VITE_BLOCKFROST_PROJECT_ID` | Blockfrost, a preprod project id from blockfrost.io (used instead of Koios when set) |
+
+In the app you can:
+
+- **Back a side.** Tap Yes or No on any market. Before your wallet asks you to sign, the app shows what you put in, what you collect if you win, the 1% fee (paid only by the winner) and that a void market refunds you.
+- **Set a price.** Post your own offer: what you put in and what a taker puts in. It waits on chain until someone takes it, and you can take it back from My deals.
+- **Open a market.** The New market form asks for the question, what counts as Yes, where anyone can check the answer, when trading closes and how long the reporter has. The judges default to two keys and can be changed.
+- **My deals.** Your matched deals with Collect (winner) and Get stakes back (void market), and your open prices with Take back.
+- **Report a result.** If you are a market's reporter, its page offers Report Yes or Report No once trading has closed.
 
 Either key is built into the page, so use a free testnet key. The app builds every transaction with the same code the devnet tests run (`off-chain/src/foretell.ts`) and the addresses in `deployments/preprod.json`.
 
@@ -65,7 +73,7 @@ Every bet is a deal between two people, sealed in its own box on the chain (a Po
 3. **Sealed.** Other bets go into their own Positions. Nobody can add to this one, take from it or change its odds.
 4. **Settle.** The winner gets both stakes minus the protocol fee: `payout = (maker_stake + taker_stake) - fee`, where `fee = pot * fee_bps / 10,000`.
 
-The fee is taken from the whole pot, only on a winning claim, never on a refund. Its rate is a script parameter (`fee_bps`), so nobody can change it after deploy. The preprod deployment and the devnet test both use 1% (`fee_bps = 100`), and the examples below use it.
+The fee is taken from the whole pot, only on a winning claim, never on a refund. Its rate is a script parameter (`fee_bps`), so nobody can change it after deploy. The preprod deployment and the devnet test both use 1% (`fee_bps = 100`), and the examples below use it. On a pot under 100 ADA the fee output is 1 ADA, the ledger's minimum for an output; the position script checks the fee paid is at least 1%, so that passes.
 
 **Even money.** 100 ADA against 100 ADA. The winner gets 200 - 2 = **198 ADA**.
 
@@ -135,10 +143,10 @@ CARDANO_INIT_REQUIRE_DEVNET=1 just test
 
 | Check | Result |
 | --- | --- |
-| Aiken checks | 75 passing: 68 Foretell (market 34, offer 17, position 14, id encoding 3), 47 of them must-fail; 7 from the cardano-init gift card example. `TODO: confirm count from your last run` |
-| Off-chain + devnet | `just test`: 4 files, 11 tests passing, including the devnet e2e (commit 7d8e97b). `TODO: paste the final run summary` |
+| Aiken checks | 68 passing (market 34, offer 17, position 14, id encoding 3), 47 of them must-fail. `aiken check` on 11 December 2026. |
+| Off-chain + devnet | Unit tests: 6 passing (`npm test` in `off-chain/`, 11 December 2026). The devnet e2e passed at commit 7d8e97b. `TODO: paste the summary of CARDANO_INIT_REQUIRE_DEVNET=1 just test` |
 | Devnet e2e path | Two wallets: launch Settings, create market, post offer, take offer, propose, confirm, claim. Also checks two refusals: a maker taking their own offer, and a claim before the market is finalised. Fee of 1% reaches the treasury. |
-| Warnings | `TODO: aiken check warnings count` |
+| Warnings | 0 from `aiken check`; the MeshJS and app code typecheck clean. |
 
 ## Preprod deployment
 
@@ -168,10 +176,10 @@ Only the work below is Foretell's. Everything else in the first commit (2bba4c6)
 
 | From the scaffold | Status |
 | --- | --- |
-| `on-chain/validators/giftcard.ak` and its 7 tests | Example validator, unchanged, not used by Foretell |
-| `off-chain/src/contract.ts`, `settings.ts`, `cli.ts` | Gift card example and contracts-library Settings helpers, unchanged; Foretell calls `launchSettings` from `settings.ts` |
+| `on-chain/validators/giftcard.ak` and its tests | Removed: the example was not used by Foretell |
+| `off-chain/src/contract.ts`, `settings.ts`, `cli.ts` | Gift card code removed; the shared blueprint lookup and contracts-library Settings helpers kept. Foretell calls `launchSettings` from `settings.ts` |
 | `off-chain/src/node.ts` | Modified: Koios provider added (`KOIOS_TOKEN` / `KOIOS_URL`) |
-| `off-chain/src/contract.integration.test.ts` | Modified: faucet top-ups retried, marked in the file |
+| `off-chain/src/contract.integration.test.ts` | Removed with the gift card example |
 | Justfiles, `devnet/`, `.env` seam, `AGENTS.md` | Scaffold; `just app` and `just deploy-preprod` added to the root Justfile |
 
 New work: `on-chain/validators/{market,offer,position}.ak`, `on-chain/lib/foretell/`, `on-chain/lib/protocol_settings.ak`, `off-chain/src/foretell.ts`, `off-chain/src/deploy.ts`, `off-chain/src/foretell.integration.test.ts`, `frontend/` and `deployments/`.
@@ -235,7 +243,7 @@ Design choices that protect users:
 
 1. **Bond settlement:** pay back the bond of the side the outcome proves right, and pay the losing bond to it or the treasury.
 2. **Invalid answer:** cancel conditions written into the market at creation, and Invalid as a third answer that refunds everyone with no fee.
-3. **Question form:** the app requires the evidence source, the deadline (before the event) and what counts as Yes. The market datum already stores `question`, `rule` and `deadline`.
+3. **Question form:** the app's New market form already asks for what counts as Yes and the evidence source. Next: check that trading closes before the event starts.
 4. **Creator is not resolver:** record the creator and reject markets where they are also the resolver.
 5. **Partial fills:** one big offer at fixed odds taken in small pieces. Each taker's piece becomes its own Position locked at the offer's odds, and the offer shrinks until it is used up or cancelled. Needs a minimum bet size and careful rounding.
 6. **Creation deposit and resolver track record.**

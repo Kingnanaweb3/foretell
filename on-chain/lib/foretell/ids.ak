@@ -6,8 +6,8 @@ use cardano/transaction.{OutputReference}
 /// A market's identity token name, derived from the UTxO consumed when it was
 /// created.
 ///
-/// The gift-card example in this scaffold parameterises its minting policy by
-/// a specific UTxO, which gives a different script hash per token. A protocol
+/// A one-shot policy parameterised by a specific UTxO would give a different
+/// script hash per token. A protocol
 /// wants the opposite: ONE policy for every market, so offers and positions can
 /// name their market without the off-chain code juggling a script per market.
 ///
