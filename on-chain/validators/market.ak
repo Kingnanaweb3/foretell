@@ -152,19 +152,22 @@ validator market(
       }
 
       // ---- Resolving -> Disputed ---------------------------------------
-      Challenge -> {
+      Challenge { challenger: named } -> {
         expect Resolving { proposed, proposer, challenge_until } = m.status
         expect Some((next, next_lovelace)) = continuing(tx, own_addr)
         expect Disputed { proposed: d_proposed, proposer: d_proposer, challenger } =
           next.status
-        expect [challenger_signed, ..] = tx.extra_signatories
 
         and {
           // Disputes close when the window does.
           before(tx.validity_range, challenge_until),
           d_proposed == proposed,
           d_proposer == proposer,
-          challenger == challenger_signed,
+          // The datum's challenger must be the one the redeemer names, and
+          // that key must have signed. Membership, not position: the ledger
+          // sorts extra_signatories, so the first entry is whichever key hash
+          // happens to sort lowest, not whoever is disputing.
+          challenger == named,
           list.has(tx.extra_signatories, challenger),
           // Matching bond, so disputing is not free.
           next_lovelace >= lovelace_of(own_value) + m.bond,
@@ -544,22 +547,66 @@ test fail_propose_rewriting_the_question() fail {
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
+fn challenge_by(who: ByteArray) -> MarketAction {
+  Challenge { challenger: who }
+}
+
 test success_challenge_within_window() {
   let tx =
     life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(6_500))
-  run_spend(resolving(), Challenge, tx)
+  run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 test fail_challenge_after_window() fail {
   let tx =
     life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(8_000))
-  run_spend(resolving(), Challenge, tx)
+  run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 test fail_challenge_without_bond() fail {
   let tx =
     life_tx(resolving(), disputed(), held, [mocks.taker_key], interval.before(6_500))
-  run_spend(resolving(), Challenge, tx)
+  run_spend(resolving(), challenge_by(mocks.taker_key), tx)
+}
+
+/// The reason the challenger is named in the redeemer rather than read off
+/// the signatory list. The ledger sorts `extra_signatories` by key hash, so
+/// a multi-signature wallet, or simply a separate fee payer, puts some other
+/// key first. Reading position would reject this valid challenge.
+test success_challenge_with_several_signers() {
+  let tx =
+    life_tx(
+      resolving(),
+      disputed(),
+      held + bond,
+      [mocks.maker_key, mocks.taker_key, mocks.stranger_key],
+      interval.before(6_500),
+    )
+  run_spend(resolving(), challenge_by(mocks.taker_key), tx)
+}
+
+/// The other half of that: naming a key is not the same as being it. The
+/// datum's challenger must match the redeemer, so a bystander who signs
+/// cannot be written into the market as the disputing party.
+test fail_challenge_names_wrong_signer() fail {
+  let tx =
+    life_tx(
+      resolving(),
+      disputed(),
+      held + bond,
+      [mocks.maker_key, mocks.taker_key],
+      interval.before(6_500),
+    )
+  // The continuing datum says taker_key disputed; the redeemer claims it was
+  // maker_key. Both signed, so only the cross-check catches it.
+  run_spend(resolving(), challenge_by(mocks.maker_key), tx)
+}
+
+/// A challenger who did not sign cannot be named either.
+test fail_challenge_named_key_did_not_sign() fail {
+  let tx =
+    life_tx(resolving(), disputed(), held + bond, [mocks.maker_key], interval.before(6_500))
+  run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 /// Anyone may confirm an unchallenged proposal. Leaving it to the proposer

@@ -1,0 +1,12 @@
+{
+  // The build config excludes `src/**/*.test.ts` so tests never reach dist/.
+  // That also meant they were never type-checked, which let a wrong property
+  // access on a BuiltTx reach a devnet run. This config checks them too, and
+  // emits nothing.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -65,7 +65,20 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
   });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  for (const amount of ada) await provider.addressTopup(address, amount);
+  // The devnet faucet rejects top-ups that arrive faster than it can get the
+  // previous one into a block, with HTTP 500. devnet-test.sh works around the
+  // same behaviour when it probes for readiness. Retry rather than fail.
+  for (const amount of ada) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await provider.addressTopup(address, amount);
+        break;
+      } catch (err) {
+        if (attempt >= 6) throw err;
+        await wait(2000 * attempt);
+      }
+    }
+  }
   await poll(
     () => provider.fetchAddressUTxOs(address),
     (utxos) => utxos.length >= ada.length,
@@ -139,7 +152,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
 
     // ---- create -----------------------------------------------------------
     const created = await makerSide.createMarket(settings.ref, terms);
-    await waitForTx(provider, await signAndSubmit(created.built));
+    await waitForTx(provider, await signAndSubmit(created.built), maker.address);
     const marketId = created.marketId;
 
     const market = await makerSide.fetchMarket(marketId);
@@ -158,7 +171,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
       takerStake,
       expiry: terms.deadline,
     });
-    await waitForTx(provider, await signAndSubmit(posted.built), maker.address);
+    await waitForTx(provider, await signAndSubmit(posted), maker.address);
 
     const offers = await makerSide.fetchOffers(marketId);
     expect(offers).toHaveLength(1);
@@ -169,7 +182,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
 
     // ---- take it ----------------------------------------------------------
     const took = await takerSide.takeOffer(settings.ref, offers[0]!.utxo);
-    await waitForTx(provider, await signAndSubmit(took.built));
+    await waitForTx(provider, await signAndSubmit(took), taker.address);
 
     const positions = await takerSide.fetchPositions(marketId);
     expect(positions).toHaveLength(1);
@@ -192,7 +205,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
     await waitUntil(provider, terms.deadline);
     const challengeUntil = terms.deadline + 30_000;
     const proposed = await makerSide.propose(marketId, "Yes", challengeUntil);
-    await waitForTx(provider, await signAndSubmit(proposed.built));
+    await waitForTx(provider, await signAndSubmit(proposed), maker.address);
 
     const resolving = await makerSide.fetchMarket(marketId);
     expect(resolving.datum.status).toEqual({
@@ -210,7 +223,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
     // still submit it, and that is deliberate.
     await waitUntil(provider, challengeUntil);
     const confirmed = await takerSide.confirm(marketId);
-    await waitForTx(provider, await signAndSubmit(confirmed.built));
+    await waitForTx(provider, await signAndSubmit(confirmed), taker.address);
 
     const finalised = await makerSide.fetchMarket(marketId);
     expect(finalised.datum.status).toEqual({ kind: "Finalised", outcome: "Yes" });
@@ -221,7 +234,7 @@ async function fundedWallet(provider: YaciProvider, ada: string[]) {
     expect(fee).toBe(2_500_000n); // 1% of 250 ADA
 
     const claimed = await makerSide.claim(position.utxo);
-    await waitForTx(provider, await signAndSubmit(claimed.built));
+    await waitForTx(provider, await signAndSubmit(claimed), maker.address);
 
     // The fee reached the treasury, and the position is gone.
     const paid = await provider.fetchAddressUTxOs(

@@ -80,7 +80,13 @@ pub type MarketAction {
   Propose { outcome: Side }
   /// Anyone disputes the proposal within the window, under matching bond.
   /// Resolving -> Disputed.
-  Challenge
+  ///
+  /// The challenger is NAMED here rather than read off the signatory list.
+  /// `extra_signatories` is sorted by key hash by the ledger, so taking its
+  /// first entry only worked while the challenger happened to be the only
+  /// signer — it broke for multi-signature wallets and for any transaction
+  /// with a separate fee payer. Same class of bug as the offer validator's.
+  Challenge { challenger: VerificationKeyHash }
   /// The challenge window passed unchallenged, so the proposal stands. Anyone
   /// may submit it — leaving this to the proposer alone would let a resolver
   /// sit on an outcome they no longer like. Resolving -> Finalised.

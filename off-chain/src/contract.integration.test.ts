@@ -90,9 +90,25 @@ async function poll<T>(
 
     // Fund from the faucet: a small UTxO usable as collateral + large ones to
     // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
+    // MODIFIED FROM THE cardano-init SCAFFOLD: the devnet faucet returns
+    // HTTP 500 when top-ups arrive faster than it can get the previous one
+    // into a block, which failed this test on every other run. Retry with
+    // backoff. devnet-test.sh works around the same behaviour in its
+    // readiness probe.
+    const topup = async (ada: string) => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await provider.addressTopup(address, ada);
+          return;
+        } catch (err) {
+          if (attempt >= 6) throw err;
+          await wait(2000 * attempt);
+        }
+      }
+    };
+    await topup("10"); // collateral
+    await topup("10000");
+    await topup("10000");
     await poll(
       () => provider.fetchAddressUTxOs(address),
       (utxos) => utxos.length >= 3,

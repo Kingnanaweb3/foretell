@@ -23,3 +23,9 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Devnet run artefacts (Yaci DevKit writes these during `just test`).
+run.log
+devnet/.yaci-devnet.log
+devnet/logs/
+devnet/yaci-cli.history

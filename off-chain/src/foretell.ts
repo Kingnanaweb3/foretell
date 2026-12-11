@@ -170,7 +170,7 @@ export const positionDatumData = (p: PositionDatum): Data =>
 // Redeemers, in the constructor order of types.ak.
 const mintCreateMarket = mConStr0([]);
 const actionPropose = (outcome: Side): Data => mConStr0([sideData(outcome)]);
-const actionChallenge = mConStr1([]);
+const actionChallenge = (challenger: string): Data => mConStr1([challenger]);
 const actionConfirm = mConStr(2, []);
 const actionDecide = (outcome: Side): Data => mConStr(3, [sideData(outcome)]);
 const actionExpire = mConStr(4, []);
@@ -650,10 +650,9 @@ export class ForetellContract {
    * Resolving -> Disputed. Anyone may challenge inside the window by matching
    * the bond.
    *
-   * The validator reads the challenger as the FIRST entry of the transaction's
-   * required signers, and the ledger sorts them by key hash. In practice that
-   * means the challenger should be the only required signer, which is what
-   * this builder produces.
+   * The challenger is named in the redeemer, so the transaction may carry any
+   * number of other signers — a multi-signature wallet, or a separate fee
+   * payer — without the validator mistaking one of them for the challenger.
    */
   challenge = async (marketId: string): Promise<BuiltTx> => {
     const { datum } = await this.fetchMarket(marketId);
@@ -664,7 +663,7 @@ export class ForetellContract {
     const challenger = await this.ownKeyHash();
     return this.transition(
       marketId,
-      actionChallenge,
+      actionChallenge(challenger),
       () => ({ kind: "Disputed", proposed, proposer, challenger }),
       { addBond: true, signers: [challenger], until: challengeUntil },
     );
