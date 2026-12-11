@@ -29,3 +29,6 @@ run.log
 devnet/.yaci-devnet.log
 devnet/logs/
 devnet/yaci-cli.history
+
+# Keeper wallet phrase, pasted into Railway variables; never committed.
+off-chain/.env.keeper

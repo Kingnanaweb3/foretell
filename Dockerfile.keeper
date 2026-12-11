@@ -1,0 +1,15 @@
+# Foretell keeper for Railway (or any container host). See off-chain/src/keeper.ts.
+FROM node:22-slim
+WORKDIR /app
+COPY blueprint ./blueprint
+COPY deployments ./deployments
+COPY off-chain/package.json off-chain/package-lock.json ./off-chain/
+RUN cd off-chain && npm ci --no-audit --no-fund
+COPY off-chain/src ./off-chain/src
+COPY off-chain/scripts ./off-chain/scripts
+COPY off-chain/tsconfig.json ./off-chain/
+# prebuild bundles the blueprint into the library, then tsc compiles to dist/
+RUN cd off-chain && npm run build
+WORKDIR /app/off-chain
+ENV CARDANO_NETWORK=preprod
+CMD ["node", "dist/keeper.js"]

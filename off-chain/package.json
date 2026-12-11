@@ -1,7 +1,7 @@
 {
   "name": "foretell-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for foretell — importable as a library",
+  "description": "Off-chain GiftCard + contracts-library Settings bindings for foretell \u2014 importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -31,7 +31,8 @@
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "keeper": "node dist/keeper.js"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
