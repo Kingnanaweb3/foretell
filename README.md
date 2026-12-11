@@ -60,8 +60,8 @@ Prediction market traders lose money even when they read the event right:
 2. **Trade.** Makers post offers, takers take them. Each take creates one Position. Makers can cancel unmatched offers at any time, even while the protocol is paused.
 3. **Propose.** After `deadline`, only the named resolver can propose Yes or No, adding the bond to the market UTxO and setting a challenge window that ends on or before `resolve_by`.
 4. **Challenge.** Inside the window, anyone can dispute by posting a matching bond. The challenger is named in the redeemer and must sign (membership check, not signer order).
-5. **Confirm or Decide.** If unchallenged, anyone can confirm the proposal once the window closes, so a resolver can't sit on an outcome. If disputed, the committee settles it with quorum signatures.
-6. **Expire.** If the market is not finalised by `resolve_by`, anyone can void it.
+5. **Confirm or Decide.** If unchallenged, anyone can confirm the proposal once the window closes, so a resolver can't sit on an outcome, and the confirm must pay the resolver's bond back. If disputed, the committee settles it with quorum signatures, and the side the decision proves right is paid both bonds.
+6. **Expire.** If the market is not finalised by `resolve_by`, anyone can void it, and every bond still held goes back to whoever posted it.
 7. **Claim or Refund.** On a finalised market the winner claims the pot, minus the protocol fee. On a void market anyone can submit the refund, which must pay both parties their own stake.
 
 ## How payouts work
@@ -108,7 +108,7 @@ What Foretell gives up for that:
 - **Some money can't be matched.** It stays in open offers until someone takes them or the maker cancels.
 - **Nobody settles the market in time.** After `resolve_by`, anyone can void it. Every Position then refunds both people their own stake, with no fee and no signature from either of them.
 - **Someone disputes the result.** A challenger names themselves, signs and posts a bond equal to the resolver's. The market's named committee decides by quorum. If the committee doesn't decide by `resolve_by`, the market can be voided and everyone is refunded.
-- **The bonds.** Today both bonds stay in the market box after the outcome. Paying them out is the first item on the roadmap (see Known limits).
+- **The bonds.** The resolver gets their bond back when an unchallenged proposal is confirmed. In a dispute, whoever the committee proves right gets both bonds. If the market is voided, every bond goes back to whoever posted it.
 
 ## Repository map
 
@@ -143,7 +143,7 @@ CARDANO_INIT_REQUIRE_DEVNET=1 just test
 
 | Check | Result |
 | --- | --- |
-| Aiken checks | 68 passing (market 34, offer 17, position 14, id encoding 3), 47 of them must-fail. `aiken check` on 11 December 2026. |
+| Aiken checks | 78 passing (market 44, offer 17, position 14, id encoding 3), 54 of them must-fail. `aiken check` on 11 December 2026. |
 | Off-chain + devnet | Unit tests: 6 passing (`npm test` in `off-chain/`, 11 December 2026). The devnet e2e passed at commit 7d8e97b. `TODO: paste the summary of CARDANO_INIT_REQUIRE_DEVNET=1 just test` |
 | Devnet e2e path | Two wallets: launch Settings, create market, post offer, take offer, propose, confirm, claim. Also checks two refusals: a maker taking their own offer, and a claim before the market is finalised. Fee of 1% reaches the treasury. |
 | Warnings | 0 from `aiken check`; the MeshJS and app code typecheck clean. |
@@ -224,14 +224,13 @@ Design choices that protect users:
 | Stale offers taken after news | Built | Take must happen before the offer's `expiry` and the market's `deadline`. |
 | Betting after the answer is known | Partly | Taking stops at `deadline`. Nothing yet forces the creator to set `deadline` before the event starts. Proposed: the creation form requires it. |
 | Unanswerable questions | Partly | A market nobody can settle is voided after `resolve_by` and refunds everyone. Proposed: cancel conditions written at creation and **Invalid** as a third answer the resolver or committee can give, which refunds at once. Today the resolver and committee can only answer Yes or No. |
-| Bonds never paid out | Proposed | Return the bond of the side the final outcome proves right, and pay the losing bond to it or the treasury. |
+| Bonds kept or taken by whoever settles | Built | Confirm must pay the resolver's bond back, Decide must pay both bonds to the side proven right, Expire must return every bond held, and none of them can take more than that from the market box. |
 | Creator judging their own market | Proposed | Block the market creator from being its resolver. The market datum doesn't record a creator yet. |
 | Spam markets | Proposed | A creation deposit, lost if the question turns out unanswerable. |
 | Unknown resolvers | Proposed | Show each resolver's past rulings and disputes. |
 
 ## Known limits
 
-- **Bonds stay locked.** The resolver's and challenger's bonds are added to the market UTxO, but no transition pays them out or slashes the wrong side yet.
 - **Confirm vs Expire race.** An unchallenged proposal must be confirmed before `resolve_by`. After that, anyone can void the market instead.
 - **Rule quality.** The chain stores the rule as text and can't tell a clear rule from a vague one. A front-end template that demands a condition and a named source is the planned fix.
 - **People still judge disputes.** The committee can be wrong or collude. Foretell makes who they are visible per market before anyone stakes.
@@ -241,13 +240,12 @@ Design choices that protect users:
 
 ## Roadmap
 
-1. **Bond settlement:** pay back the bond of the side the outcome proves right, and pay the losing bond to it or the treasury.
-2. **Invalid answer:** cancel conditions written into the market at creation, and Invalid as a third answer that refunds everyone with no fee.
-3. **Question form:** the app's New market form already asks for what counts as Yes and the evidence source. Next: check that trading closes before the event starts.
-4. **Creator is not resolver:** record the creator and reject markets where they are also the resolver.
-5. **Partial fills:** one big offer at fixed odds taken in small pieces. Each taker's piece becomes its own Position locked at the offer's odds, and the offer shrinks until it is used up or cancelled. Needs a minimum bet size and careful rounding.
-6. **Creation deposit and resolver track record.**
-7. **Markets on Cardano governance and ecosystem questions** (treasury votes, hard-fork dates, CIP milestones).
+1. **Invalid answer:** cancel conditions written into the market at creation, and Invalid as a third answer that refunds everyone with no fee.
+2. **Question form:** the app's New market form already asks for what counts as Yes and the evidence source. Next: check that trading closes before the event starts.
+3. **Creator is not resolver:** record the creator and reject markets where they are also the resolver.
+4. **Partial fills:** one big offer at fixed odds taken in small pieces. Each taker's piece becomes its own Position locked at the offer's odds, and the offer shrinks until it is used up or cancelled. Needs a minimum bet size and careful rounding.
+5. **Creation deposit and resolver track record.**
+6. **Markets on Cardano governance and ecosystem questions** (treasury votes, hard-fork dates, CIP milestones).
 
 Foretell runs on the preprod test network as a demo. Real-money use would need a legal review in each country it serves.
 

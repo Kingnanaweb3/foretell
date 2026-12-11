@@ -1,21 +1,20 @@
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/interval.{Finite}
-use cardano/address.{Address}
+use cardano/address.{Address, VerificationKey, from_verification_key}
 use cardano/assets.{
   AssetName, PolicyId, add, from_asset, from_lovelace, lovelace_of, quantity_of,
 }
 use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, Transaction, ValidityRange,
-  placeholder,
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  ValidityRange, placeholder,
 }
 use foretell/ids.{market_id}
-use foretell/mocks
 use foretell/mocks.{a_market, market_output}
 use foretell/types.{
   Challenge, Close, Confirm, CreateMarket, Decide, Disputed, Expire, Finalised,
-  MarketAction, MarketDatum, MarketStatus, MintAction, Open, Propose, Resolving,
-  No, Void, Yes,
+  MarketAction, MarketDatum, MarketStatus, MintAction, No, Open, Propose,
+  Resolving, Void, Yes,
 }
 use helpers.{
   mock_input, mock_output_reference, test_policy_id, test_settings_policy,
@@ -38,43 +37,40 @@ use protocol_settings
 /// `pause_protocol` is true no new market can be created. Settings is read as a
 /// reference input, and its policy and token name come from validator
 /// parameters — never from a datum or redeemer, which a caller controls.
-validator market(
-  settings_policy: PolicyId,
-  settings_token_name: AssetName,
-) {
+validator market(settings_policy: PolicyId, settings_token_name: AssetName) {
   mint(rdmr: MintAction, policy_id: PolicyId, tx: Transaction) {
     let Transaction { inputs, mint, .. } = tx
 
     // Exactly one asset of this policy moves in this transaction.
-    expect [Pair(asset_name, amount)] =
-      mint
-        |> assets.tokens(policy_id)
-        |> dict.to_pairs()
+    expect [Pair(asset_name, amount)] = mint
+      |> assets.tokens(policy_id)
+      |> dict.to_pairs()
 
     when rdmr is {
       CreateMarket -> {
-        let settings =
-          protocol_settings.read(tx, settings_policy, settings_token_name)
+        let settings = protocol_settings.read(
+          tx,
+          settings_policy,
+          settings_token_name,
+        )
 
         // The name must be the hash of an output reference this transaction
         // actually consumes. That reference can never be spent again, so this
         // name can never be minted again.
-        let name_is_derived =
-          list.any(
-            inputs,
-            fn(input) { asset_name == market_id(input.output_reference) },
-          )
+        let name_is_derived = list.any(
+          inputs,
+          fn(input) { asset_name == market_id(input.output_reference) },
+        )
 
         // Minting alone is not enough. Without pinning down WHERE the token
         // goes and WHAT datum travels with it, a minter could create the
         // market already Finalised on an outcome of their choosing, then take
         // offers against a decided result. Locate the output by the token
         // itself — exactly one output may carry it.
-        expect [out] =
-          list.filter(
-            tx.outputs,
-            fn(o) { quantity_of(o.value, policy_id, asset_name) == 1 },
-          )
+        expect [out] = list.filter(
+          tx.outputs,
+          fn(o) { quantity_of(o.value, policy_id, asset_name) == 1 },
+        )
         expect InlineDatum(raw) = out.datum
         expect m: MarketDatum = raw
 
@@ -118,15 +114,19 @@ validator market(
   ) {
     expect Some(m) = datum
 
-    expect Some(own_input) =
-      list.find(tx.inputs, fn(i) { i.output_reference == own_ref })
+    expect Some(own_input) = list.find(
+      tx.inputs,
+      fn(i) { i.output_reference == own_ref },
+    )
     let own_value = own_input.output.value
     let own_addr = own_input.output.address
 
     // Only one market may move per transaction. Two markets sharing one
     // continuing output would let a transition be forged for the second.
-    expect [_only_market] =
-      list.filter(tx.inputs, fn(i) { i.output.address == own_addr })
+    expect [_only_market] = list.filter(
+      tx.inputs,
+      fn(i) { i.output.address == own_addr },
+    )
 
     when rdmr is {
       // ---- Open -> Resolving -------------------------------------------
@@ -155,8 +155,9 @@ validator market(
       Challenge { challenger: named } -> {
         expect Resolving { proposed, proposer, challenge_until } = m.status
         expect Some((next, next_lovelace)) = continuing(tx, own_addr)
-        expect Disputed { proposed: d_proposed, proposer: d_proposer, challenger } =
-          next.status
+        expect  
+            Disputed { proposed: d_proposed, proposer: d_proposer, challenger }
+          = next.status
 
         and {
           // Disputes close when the window does.
@@ -177,8 +178,8 @@ validator market(
 
       // ---- Resolving -> Finalised (unchallenged) -----------------------
       Confirm -> {
-        expect Resolving { proposed, .. } = m.status
-        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Resolving { proposed, proposer, .. } = m.status
+        expect Some((next, next_lovelace)) = continuing(tx, own_addr)
         expect Finalised { outcome } = next.status
 
         and {
@@ -186,31 +187,44 @@ validator market(
           after(tx.validity_range, challenge_end(m.status)),
           outcome == proposed,
           unchanged_terms(m, next),
+          // Nobody disputed the proposal, so its bond goes back to the
+          // proposer, and only the bond leaves the market.
+          paid_to(tx, proposer) >= m.bond,
+          next_lovelace >= lovelace_of(own_value) - m.bond,
         }
       }
 
       // ---- Disputed -> Finalised ---------------------------------------
       Decide { outcome } -> {
-        expect Disputed { .. } = m.status
-        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Disputed { proposed, proposer, challenger } = m.status
+        expect Some((next, next_lovelace)) = continuing(tx, own_addr)
         expect Finalised { outcome: settled } = next.status
 
-        let signed_by_committee =
-          list.count(
-            m.committee,
-            fn(member) { list.has(tx.extra_signatories, member) },
-          )
+        let signed_by_committee = list.count(
+          m.committee,
+          fn(member) { list.has(tx.extra_signatories, member) },
+        )
+
+        // Whoever the committee proves right takes both bonds: the proposer
+        // if the proposal stands, the challenger if it is overturned.
+        let winner = if outcome == proposed {
+          proposer
+        } else {
+          challenger
+        }
 
         and {
           settled == outcome,
           signed_by_committee >= m.quorum,
           unchanged_terms(m, next),
+          paid_to(tx, winner) >= 2 * m.bond,
+          next_lovelace >= lovelace_of(own_value) - 2 * m.bond,
         }
       }
 
       // ---- anything -> Void --------------------------------------------
       Expire -> {
-        expect Some((next, _)) = continuing(tx, own_addr)
+        expect Some((next, next_lovelace)) = continuing(tx, own_addr)
         expect Void = next.status
 
         and {
@@ -219,6 +233,10 @@ validator market(
           after(tx.validity_range, m.resolve_by),
           not_terminal(m.status),
           unchanged_terms(m, next),
+          // Nobody was proven wrong, so every bond posted goes back to whoever
+          // posted it, and nothing else leaves the market.
+          bonds_returned(tx, m.status, m.bond),
+          next_lovelace >= lovelace_of(own_value) - bonds_held(m.status, m.bond),
         }
       }
     }
@@ -250,6 +268,48 @@ fn unchanged_terms(m: MarketDatum, next: MarketDatum) -> Bool {
     next.committee == m.committee,
     next.quorum == m.quorum,
     next.bond == m.bond,
+  }
+}
+
+/// Total lovelace paid to outputs whose payment key is `key`, whatever their
+/// stake part. Summed, so a wallet may split the payment.
+fn paid_to(tx: Transaction, key: ByteArray) -> Int {
+  list.foldr(
+    tx.outputs,
+    0,
+    fn(o: Output, acc: Int) {
+      if o.address.payment_credential == VerificationKey(key) {
+        acc + lovelace_of(o.value)
+      } else {
+        acc
+      }
+    },
+  )
+}
+
+/// The bonds a market holds in each status.
+fn bonds_held(status: MarketStatus, bond: Int) -> Int {
+  when status is {
+    Resolving { .. } -> bond
+    Disputed { .. } -> 2 * bond
+    _ -> 0
+  }
+}
+
+/// Every bond goes back to the key that posted it.
+fn bonds_returned(tx: Transaction, status: MarketStatus, bond: Int) -> Bool {
+  when status is {
+    Resolving { proposer, .. } -> paid_to(tx, proposer) >= bond
+    Disputed { proposer, challenger, .. } ->
+      if proposer == challenger {
+        paid_to(tx, proposer) >= 2 * bond
+      } else {
+        and {
+          paid_to(tx, proposer) >= bond,
+          paid_to(tx, challenger) >= bond,
+        }
+      }
+    _ -> True
   }
 }
 
@@ -288,7 +348,12 @@ fn before(range: ValidityRange, t: Int) -> Bool {
 // ------------------------------------------------------------------------------
 
 fn create_tx(name: AssetName, amount: Int, seed: OutputReference) -> Transaction {
-  create_tx_with(name, amount, seed, [market_output(test_policy_id, name, a_market())])
+  create_tx_with(
+    name,
+    amount,
+    seed,
+    [market_output(test_policy_id, name, a_market())],
+  )
 }
 
 fn create_tx_with(
@@ -373,9 +438,13 @@ test fail_create_already_finalised() fail {
   let seed = mock_output_reference(0)
   let name = market_id(seed)
   let m = MarketDatum { ..a_market(), status: Finalised { outcome: Yes } }
-  let tx =
-    create_tx_with(name, 1, seed, [market_output(test_policy_id, name, m)])
-      |> with_settings(False)
+  let tx = create_tx_with(
+    name,
+    1,
+    seed,
+    [market_output(test_policy_id, name, m)],
+  )
+    |> with_settings(False)
   run_mint(CreateMarket, tx)
 }
 
@@ -385,9 +454,13 @@ test fail_create_with_unreachable_quorum() fail {
   let seed = mock_output_reference(0)
   let name = market_id(seed)
   let m = MarketDatum { ..a_market(), quorum: 9 }
-  let tx =
-    create_tx_with(name, 1, seed, [market_output(test_policy_id, name, m)])
-      |> with_settings(False)
+  let tx = create_tx_with(
+    name,
+    1,
+    seed,
+    [market_output(test_policy_id, name, m)],
+  )
+    |> with_settings(False)
   run_mint(CreateMarket, tx)
 }
 
@@ -396,9 +469,13 @@ test fail_create_with_deadline_after_resolve_by() fail {
   let seed = mock_output_reference(0)
   let name = market_id(seed)
   let m = MarketDatum { ..a_market(), deadline: 9_999 }
-  let tx =
-    create_tx_with(name, 1, seed, [market_output(test_policy_id, name, m)])
-      |> with_settings(False)
+  let tx = create_tx_with(
+    name,
+    1,
+    seed,
+    [market_output(test_policy_id, name, m)],
+  )
+    |> with_settings(False)
   run_mint(CreateMarket, tx)
 }
 
@@ -407,13 +484,12 @@ test fail_create_with_deadline_after_resolve_by() fail {
 test fail_create_token_not_at_market_script() fail {
   let seed = mock_output_reference(0)
   let name = market_id(seed)
-  let stray =
-    Output {
-      ..market_output(test_policy_id, name, a_market()),
-      address: address.from_verification_key(
-        #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      ),
-    }
+  let stray = Output {
+    ..market_output(test_policy_id, name, a_market()),
+    address: address.from_verification_key(
+      #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ),
+  }
   let tx = create_tx_with(name, 1, seed, [stray]) |> with_settings(False)
   run_mint(CreateMarket, tx)
 }
@@ -424,7 +500,6 @@ test fail_create_without_market_output() fail {
   let tx = create_tx_with(market_id(seed), 1, seed, []) |> with_settings(False)
   run_mint(CreateMarket, tx)
 }
-
 
 // ------------------------ LIFECYCLE TESTS -------------------------------------
 // ------------------------------------------------------------------------------
@@ -477,6 +552,46 @@ fn run_spend(from: MarketStatus, rdmr: MarketAction, tx: Transaction) -> Bool {
   )
 }
 
+/// The market input holding `lovelace`, as it would after its bonds were posted.
+fn market_holding(status: MarketStatus, lovelace: Int) -> Input {
+  Input {
+    output_reference: mock_output_reference(3),
+    output: Output {
+      ..market_output(test_policy_id, "m", MarketDatum { ..a_market(), status }),
+      value: from_lovelace(lovelace) |> add(test_policy_id, "m", 1),
+    },
+  }
+}
+
+fn pay(key: ByteArray, lovelace: Int) -> Output {
+  Output {
+    address: from_verification_key(key),
+    value: from_lovelace(lovelace),
+    datum: NoDatum,
+    reference_script: None,
+  }
+}
+
+/// A settling transaction: the market goes from `from` holding `in_lovelace`
+/// to `to` holding `out_lovelace`, with `payouts` alongside.
+fn settle_tx(
+  from: MarketStatus,
+  in_lovelace: Int,
+  to: MarketStatus,
+  out_lovelace: Int,
+  payouts: List<Output>,
+  signers: List<ByteArray>,
+  range: ValidityRange,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [market_holding(from, in_lovelace)],
+    outputs: [market_out(to, out_lovelace), ..payouts],
+    extra_signatories: signers,
+    validity_range: range,
+  }
+}
+
 fn resolving() -> MarketStatus {
   Resolving { proposed: Yes, proposer: mocks.maker_key, challenge_until: 7_000 }
 }
@@ -490,60 +605,88 @@ fn disputed() -> MarketStatus {
 }
 
 test success_propose_after_deadline() {
-  let tx =
-    life_tx(Open, resolving(), held + bond, [mocks.maker_key], interval.after(6_000))
+  let tx = life_tx(
+    Open,
+    resolving(),
+    held + bond,
+    [mocks.maker_key],
+    interval.after(6_000),
+  )
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
 /// Nothing may be proposed while offers can still be matched.
 test fail_propose_before_deadline() fail {
-  let tx =
-    life_tx(Open, resolving(), held + bond, [mocks.maker_key], interval.after(1_000))
+  let tx = life_tx(
+    Open,
+    resolving(),
+    held + bond,
+    [mocks.maker_key],
+    interval.after(1_000),
+  )
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
 /// Only the designated resolver may propose.
 test fail_propose_by_stranger() fail {
-  let tx =
-    life_tx(Open, resolving(), held + bond, [mocks.stranger_key], interval.after(6_000))
+  let tx = life_tx(
+    Open,
+    resolving(),
+    held + bond,
+    [mocks.stranger_key],
+    interval.after(6_000),
+  )
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
 /// Proposing without posting the bond makes a wrong answer free.
 test fail_propose_without_bond() fail {
-  let tx = life_tx(Open, resolving(), held, [mocks.maker_key], interval.after(6_000))
+  let tx = life_tx(
+    Open,
+    resolving(),
+    held,
+    [mocks.maker_key],
+    interval.after(6_000),
+  )
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
 /// The datum a proposal writes must match the outcome it claims.
 test fail_propose_recording_other_outcome() fail {
-  let lying =
-    Resolving { proposed: No, proposer: mocks.maker_key, challenge_until: 7_000 }
-  let tx = life_tx(Open, lying, held + bond, [mocks.maker_key], interval.after(6_000))
+  let lying = Resolving {
+    proposed: No,
+    proposer: mocks.maker_key,
+    challenge_until: 7_000,
+  }
+  let tx = life_tx(
+    Open,
+    lying,
+    held + bond,
+    [mocks.maker_key],
+    interval.after(6_000),
+  )
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
 /// A transition must not quietly rewrite the market's terms.
 test fail_propose_rewriting_the_question() fail {
-  let tampered =
-    Output {
-      ..market_out(resolving(), held + bond),
-      datum: InlineDatum(
-        MarketDatum {
-          ..a_market(),
-          question: "a different question entirely",
-          status: resolving(),
-        },
-      ),
-    }
-  let tx =
-    Transaction {
-      ..placeholder,
-      inputs: [market_in(Open)],
-      outputs: [tampered],
-      extra_signatories: [mocks.maker_key],
-      validity_range: interval.after(6_000),
-    }
+  let tampered = Output {
+    ..market_out(resolving(), held + bond),
+    datum: InlineDatum(
+      MarketDatum {
+        ..a_market(),
+        question: "a different question entirely",
+        status: resolving(),
+      },
+    ),
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [market_in(Open)],
+    outputs: [tampered],
+    extra_signatories: [mocks.maker_key],
+    validity_range: interval.after(6_000),
+  }
   run_spend(Open, Propose { outcome: Yes }, tx)
 }
 
@@ -552,20 +695,35 @@ fn challenge_by(who: ByteArray) -> MarketAction {
 }
 
 test success_challenge_within_window() {
-  let tx =
-    life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(6_500))
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held + bond,
+    [mocks.taker_key],
+    interval.before(6_500),
+  )
   run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 test fail_challenge_after_window() fail {
-  let tx =
-    life_tx(resolving(), disputed(), held + bond, [mocks.taker_key], interval.before(8_000))
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held + bond,
+    [mocks.taker_key],
+    interval.before(8_000),
+  )
   run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 test fail_challenge_without_bond() fail {
-  let tx =
-    life_tx(resolving(), disputed(), held, [mocks.taker_key], interval.before(6_500))
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held,
+    [mocks.taker_key],
+    interval.before(6_500),
+  )
   run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
@@ -574,14 +732,13 @@ test fail_challenge_without_bond() fail {
 /// a multi-signature wallet, or simply a separate fee payer, puts some other
 /// key first. Reading position would reject this valid challenge.
 test success_challenge_with_several_signers() {
-  let tx =
-    life_tx(
-      resolving(),
-      disputed(),
-      held + bond,
-      [mocks.maker_key, mocks.taker_key, mocks.stranger_key],
-      interval.before(6_500),
-    )
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held + bond,
+    [mocks.maker_key, mocks.taker_key, mocks.stranger_key],
+    interval.before(6_500),
+  )
   run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
@@ -589,14 +746,13 @@ test success_challenge_with_several_signers() {
 /// datum's challenger must match the redeemer, so a bystander who signs
 /// cannot be written into the market as the disputing party.
 test fail_challenge_names_wrong_signer() fail {
-  let tx =
-    life_tx(
-      resolving(),
-      disputed(),
-      held + bond,
-      [mocks.maker_key, mocks.taker_key],
-      interval.before(6_500),
-    )
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held + bond,
+    [mocks.maker_key, mocks.taker_key],
+    interval.before(6_500),
+  )
   // The continuing datum says taker_key disputed; the redeemer claims it was
   // maker_key. Both signed, so only the cross-check catches it.
   run_spend(resolving(), challenge_by(mocks.maker_key), tx)
@@ -604,112 +760,267 @@ test fail_challenge_names_wrong_signer() fail {
 
 /// A challenger who did not sign cannot be named either.
 test fail_challenge_named_key_did_not_sign() fail {
-  let tx =
-    life_tx(resolving(), disputed(), held + bond, [mocks.maker_key], interval.before(6_500))
+  let tx = life_tx(
+    resolving(),
+    disputed(),
+    held + bond,
+    [mocks.maker_key],
+    interval.before(6_500),
+  )
   run_spend(resolving(), challenge_by(mocks.taker_key), tx)
 }
 
 /// Anyone may confirm an unchallenged proposal. Leaving it to the proposer
 /// alone would let a resolver sit on an outcome they no longer like.
 test success_confirm_by_anyone_after_window() {
-  let tx =
-    life_tx(
-      resolving(),
-      Finalised { outcome: Yes },
-      held,
-      [mocks.stranger_key],
-      interval.after(7_000),
-    )
+  let tx = settle_tx(
+    resolving(),
+    held + bond,
+    Finalised { outcome: Yes },
+    held,
+    [pay(mocks.maker_key, bond)],
+    [mocks.stranger_key],
+    interval.after(7_000),
+  )
   run_spend(resolving(), Confirm, tx)
 }
 
 test fail_confirm_before_window_closes() fail {
-  let tx =
-    life_tx(
-      resolving(),
-      Finalised { outcome: Yes },
-      held,
-      [mocks.stranger_key],
-      interval.after(6_000),
-    )
+  let tx = life_tx(
+    resolving(),
+    Finalised { outcome: Yes },
+    held,
+    [mocks.stranger_key],
+    interval.after(6_000),
+  )
   run_spend(resolving(), Confirm, tx)
 }
 
 /// Confirming must finalise the outcome that was actually proposed.
 test fail_confirm_flipping_the_outcome() fail {
-  let tx =
-    life_tx(
-      resolving(),
-      Finalised { outcome: No },
-      held,
-      [mocks.stranger_key],
-      interval.after(7_000),
-    )
+  let tx = life_tx(
+    resolving(),
+    Finalised { outcome: No },
+    held,
+    [mocks.stranger_key],
+    interval.after(7_000),
+  )
   run_spend(resolving(), Confirm, tx)
 }
 
 test success_decide_with_quorum() {
-  let tx =
-    life_tx(
-      disputed(),
-      Finalised { outcome: No },
-      held,
-      [mocks.maker_key, mocks.taker_key],
-      interval.after(7_500),
-    )
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Finalised { outcome: No },
+    held,
+    [pay(mocks.taker_key, 2 * bond)],
+    [mocks.maker_key, mocks.taker_key],
+    interval.after(7_500),
+  )
   run_spend(disputed(), Decide { outcome: No }, tx)
 }
 
 /// One committee member is not a quorum of two.
 test fail_decide_below_quorum() fail {
-  let tx =
-    life_tx(
-      disputed(),
-      Finalised { outcome: No },
-      held,
-      [mocks.maker_key],
-      interval.after(7_500),
-    )
+  let tx = life_tx(
+    disputed(),
+    Finalised { outcome: No },
+    held,
+    [mocks.maker_key],
+    interval.after(7_500),
+  )
   run_spend(disputed(), Decide { outcome: No }, tx)
 }
 
 /// Signatures from outside the committee do not count toward quorum.
 test fail_decide_with_outsiders() fail {
   let outsider = #"9999999999999999999999999999999999999999999999999999999999"
-  let tx =
-    life_tx(
-      disputed(),
-      Finalised { outcome: No },
-      held,
-      [outsider, mocks.stranger_key],
-      interval.after(7_500),
-    )
+  let tx = life_tx(
+    disputed(),
+    Finalised { outcome: No },
+    held,
+    [outsider, mocks.stranger_key],
+    interval.after(7_500),
+  )
   run_spend(disputed(), Decide { outcome: No }, tx)
 }
 
 /// Permissionless by design: an absent resolver must not be able to freeze
 /// every position in the market.
 test success_expire_by_anyone() {
-  let tx =
-    life_tx(Open, Void, held, [mocks.stranger_key], interval.after(9_500))
+  let tx = life_tx(
+    Open,
+    Void,
+    held,
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
   run_spend(Open, Expire, tx)
 }
 
 test fail_expire_before_resolve_by() fail {
-  let tx =
-    life_tx(Open, Void, held, [mocks.stranger_key], interval.after(6_000))
+  let tx = life_tx(
+    Open,
+    Void,
+    held,
+    [mocks.stranger_key],
+    interval.after(6_000),
+  )
   run_spend(Open, Expire, tx)
 }
 
 /// A settled market must not be voided out from under its winners.
 test fail_expire_a_finalised_market() fail {
-  let tx =
-    life_tx(
-      Finalised { outcome: Yes },
-      Void,
-      held,
-      [mocks.stranger_key],
-      interval.after(9_500),
-    )
+  let tx = life_tx(
+    Finalised { outcome: Yes },
+    Void,
+    held,
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
   run_spend(Finalised { outcome: Yes }, Expire, tx)
+}
+
+// ------------------------ BOND PAYOUT TESTS -----------------------------------
+// ------------------------------------------------------------------------------
+
+/// An unchallenged proposal stood, so its bond must go back to the proposer.
+test fail_confirm_keeping_the_bond() fail {
+  let tx = settle_tx(
+    resolving(),
+    held + bond,
+    Finalised { outcome: Yes },
+    held,
+    [],
+    [mocks.stranger_key],
+    interval.after(7_000),
+  )
+  run_spend(resolving(), Confirm, tx)
+}
+
+/// Confirm is permissionless, so whoever submits it must not walk off with
+/// the bond by paying it to themselves.
+test fail_confirm_paying_the_bond_to_the_submitter() fail {
+  let tx = settle_tx(
+    resolving(),
+    held + bond,
+    Finalised { outcome: Yes },
+    held,
+    [pay(mocks.stranger_key, bond)],
+    [mocks.stranger_key],
+    interval.after(7_000),
+  )
+  run_spend(resolving(), Confirm, tx)
+}
+
+/// Only the bond may leave: the rest of the market's value stays put.
+test fail_confirm_draining_the_market() fail {
+  let tx = settle_tx(
+    resolving(),
+    held + bond,
+    Finalised { outcome: Yes },
+    held - 1_000_000,
+    [pay(mocks.maker_key, bond), pay(mocks.stranger_key, 1_000_000)],
+    [mocks.stranger_key],
+    interval.after(7_000),
+  )
+  run_spend(resolving(), Confirm, tx)
+}
+
+/// The committee upheld the proposal: the proposer takes both bonds.
+test success_decide_upheld_pays_the_proposer() {
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Finalised { outcome: Yes },
+    held,
+    [pay(mocks.maker_key, 2 * bond)],
+    [mocks.maker_key, mocks.taker_key],
+    interval.after(7_500),
+  )
+  run_spend(disputed(), Decide { outcome: Yes }, tx)
+}
+
+/// The committee overturned the proposal, so the proposer must not be paid.
+test fail_decide_overturned_paying_the_proposer() fail {
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Finalised { outcome: No },
+    held,
+    [pay(mocks.maker_key, 2 * bond)],
+    [mocks.maker_key, mocks.taker_key],
+    interval.after(7_500),
+  )
+  run_spend(disputed(), Decide { outcome: No }, tx)
+}
+
+/// The winner gets both bonds, not just their own back.
+test fail_decide_paying_one_bond() fail {
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Finalised { outcome: No },
+    held + bond,
+    [pay(mocks.taker_key, bond)],
+    [mocks.maker_key, mocks.taker_key],
+    interval.after(7_500),
+  )
+  run_spend(disputed(), Decide { outcome: No }, tx)
+}
+
+/// The committee never ruled: each side gets its own bond back.
+test success_expire_disputed_returns_both_bonds() {
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Void,
+    held,
+    [pay(mocks.maker_key, bond), pay(mocks.taker_key, bond)],
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
+  run_spend(disputed(), Expire, tx)
+}
+
+test fail_expire_disputed_keeping_the_challenger_bond() fail {
+  let tx = settle_tx(
+    disputed(),
+    held + 2 * bond,
+    Void,
+    held,
+    [pay(mocks.maker_key, 2 * bond)],
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
+  run_spend(disputed(), Expire, tx)
+}
+
+/// A proposal nobody confirmed in time: the proposer still gets the bond back.
+test success_expire_resolving_returns_the_bond() {
+  let tx = settle_tx(
+    resolving(),
+    held + bond,
+    Void,
+    held,
+    [pay(mocks.maker_key, bond)],
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
+  run_spend(resolving(), Expire, tx)
+}
+
+/// Expire is permissionless, so it must not let anyone take the market's value.
+test fail_expire_open_draining_the_market() fail {
+  let tx = settle_tx(
+    Open,
+    held,
+    Void,
+    2_000_000,
+    [pay(mocks.stranger_key, held - 2_000_000)],
+    [mocks.stranger_key],
+    interval.after(9_500),
+  )
+  run_spend(Open, Expire, tx)
 }

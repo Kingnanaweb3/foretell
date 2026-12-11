@@ -18,11 +18,11 @@
   "treasury": "dd580daed77ddbc49d97016df1a70bb3a19a57af48e95ea81a3f4a67",
   "feeBps": 100,
   "scripts": {
-    "marketPolicyId": "299d1f6f06fdccd17127ad2fd154242b422f5adeee5b9311a93c4991",
-    "marketAddress": "addr_test1wq5e68m0qm7ue5t3y7kjl525ys45yt66mmh9hyc34y7ynygvm2jx0",
-    "offerAddress": "addr_test1wpekrsh4yy6slk2yvg68tfs2fqwdgsnk0s09xdf6rn6mlpq945g7l",
-    "positionAddress": "addr_test1wq45nn8msr5v3xdt7l6hrpfyxr2ek46wzl6nwa29rgak6egzhnt8n",
-    "positionScriptHash": "2b49ccfb80e8c899abf7f571852430d59b574e17f53775451a3b6d65"
+    "marketPolicyId": "f9eb4ef4d248079871e8c13bfd9fcbbf8f22d5f7f8fc831e115be2ce",
+    "marketAddress": "addr_test1wru7knh56fyq0xr3arqnhlvlewlc7gk47lu0eqc7z9d79ns9sn8k5",
+    "offerAddress": "addr_test1wree6nfssuzzgrem49zwnenf6xklvg6jfn53xz6awgrgkmclwgwxy",
+    "positionAddress": "addr_test1wpzjp9cejj7nawdkjn2cguwf4axfzk0x420k34pyhwznnzs7d9mw4",
+    "positionScriptHash": "4520971994bd3eb9b694d58471c9af4c9159e6aa9f68d424bb85398a"
   },
   "txs": {
     "settingsLaunch": "dde2b2f37c1f54aa026445fe9b7db8bfd1b1851ecff3a39bb8332f9f33b2e97d"
