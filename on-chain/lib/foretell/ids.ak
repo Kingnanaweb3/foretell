@@ -17,3 +17,40 @@ use cardano/transaction.{OutputReference}
 pub fn market_id(utxo_ref: OutputReference) -> AssetName {
   blake2b_256(cbor.serialise(utxo_ref))
 }
+
+// ------------------------------------------------------------------------
+// Cross-check against the off-chain derivation.
+//
+// off-chain/src/foretell.ts computes the same name with Mesh's
+// `resolveDataHash(outputReference(hash, index))`. If the two ever disagree,
+// every offer and position would name a market that does not exist, and the
+// failure would only show up on a live network. These vectors pin the
+// encoding so a mismatch fails `aiken check` instead.
+// ------------------------------------------------------------------------
+
+test market_id_matches_offchain_index_0() {
+  let r =
+    OutputReference {
+      transaction_id: #"0000000000000000000000000000000000000000000000000000000000000000",
+      output_index: 0,
+    }
+  market_id(r) == #"a2e5e227858e84f1a8f9b0c1246e6cbc9336d707d43ba43d0e1cb7c51c45f4c9"
+}
+
+test market_id_matches_offchain_index_1() {
+  let r =
+    OutputReference {
+      transaction_id: #"1111111111111111111111111111111111111111111111111111111111111111",
+      output_index: 1,
+    }
+  market_id(r) == #"e6b82f9f17464ed2994ea77bb177f40868f65b48bf290ff060e001cd3000a616"
+}
+
+test market_id_matches_offchain_index_3() {
+  let r =
+    OutputReference {
+      transaction_id: #"a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801",
+      output_index: 3,
+    }
+  market_id(r) == #"1b8547a387910a46c4045af68415f322081eec1d3d1a3298cc233d590a86b25a"
+}
