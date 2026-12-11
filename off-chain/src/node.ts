@@ -144,13 +144,16 @@ export function createProvider(config: ProviderConfig): ChainProvider {
     // An explicit URL wins; otherwise the network's public endpoint, with the
     // token when one was supplied. Koios serves preprod without a key, which
     // is what makes it the easiest provider for a reviewer to run this with.
-    if (config.url) return new KoiosProvider(config.url);
     // Koios calls mainnet "api", after api.koios.rest; the testnets keep
-    // their own names.
+    // their own names. Mesh's KoiosProvider wants that NAME: given a full
+    // https://<host>.koios.rest/api/v1 URL it returns empty results without
+    // an error (checked against preprod, Mesh 2.0.1), so a public Koios URL is
+    // mapped back to its name and only a self-hosted URL is passed through.
     const host = config.network === "mainnet" ? "api" : config.network;
-    return config.token
-      ? new KoiosProvider(host, config.token)
-      : new KoiosProvider(`https://${host}.koios.rest/api/v1`);
+    const named = config.url?.match(/^https:\/\/(api|preprod|preview|guild)\.koios\.rest/)?.[1];
+    if (config.url && !named) return new KoiosProvider(config.url);
+    const name = (named ?? host) as "api" | "preprod" | "preview" | "guild";
+    return config.token ? new KoiosProvider(name, config.token) : new KoiosProvider(name);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);

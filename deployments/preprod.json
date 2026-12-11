@@ -1,0 +1,30 @@
+{
+  "network": "preprod",
+  "deployed": true,
+  "deployedAt": "2026-12-11T20:57:50.091Z",
+  "settings": {
+    "policyId": "e2adf1e89bc29199ddf562c2be3c7fb2303167b780b3727f8d45b840",
+    "tokenName": "73657474696e6773",
+    "address": "addr_test1wr32mu0gn0pfrxwa743v903u07erqvt8k7qtxunl34zmssqqr59ej"
+  },
+  "settingsDeployment": {
+    "seedUtxo": {
+      "txHash": "38debed155838732f36bf9f0d9a8eea403c4dfe7e962c68b09a5f8e0f66c8137",
+      "outputIndex": 0
+    },
+    "authKeyHash": "dd580daed77ddbc49d97016df1a70bb3a19a57af48e95ea81a3f4a67",
+    "applyDelay": 60000
+  },
+  "treasury": "dd580daed77ddbc49d97016df1a70bb3a19a57af48e95ea81a3f4a67",
+  "feeBps": 100,
+  "scripts": {
+    "marketPolicyId": "299d1f6f06fdccd17127ad2fd154242b422f5adeee5b9311a93c4991",
+    "marketAddress": "addr_test1wq5e68m0qm7ue5t3y7kjl525ys45yt66mmh9hyc34y7ynygvm2jx0",
+    "offerAddress": "addr_test1wpekrsh4yy6slk2yvg68tfs2fqwdgsnk0s09xdf6rn6mlpq945g7l",
+    "positionAddress": "addr_test1wq45nn8msr5v3xdt7l6hrpfyxr2ek46wzl6nwa29rgak6egzhnt8n",
+    "positionScriptHash": "2b49ccfb80e8c899abf7f571852430d59b574e17f53775451a3b6d65"
+  },
+  "txs": {
+    "settingsLaunch": "dde2b2f37c1f54aa026445fe9b7db8bfd1b1851ecff3a39bb8332f9f33b2e97d"
+  }
+}

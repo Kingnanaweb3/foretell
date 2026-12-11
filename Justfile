@@ -33,6 +33,23 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- App (Vite): landing page and app, against preprod ---
+# One command: opens on http://localhost:4321. Works with no keys (public
+# Koios); optional Koios or Blockfrost keys go in frontend/.env.local, see
+# frontend/.env.example. Long-running, so it is not part of build or test.
+app:
+    @echo '{{BOLD + CYAN}}▶ app · Vite · http://localhost:4321{{NORMAL}}'
+    cd off-chain && node scripts/bundle-blueprint.mjs
+    cd frontend && npm install --no-audit --no-fund && npm run dev
+
+# --- Preprod deployment ---
+# Makes (once) a throwaway deploy wallet in off-chain/.env.local, then launches
+# the Settings instance and writes every address to deployments/preprod.json.
+# Safe to rerun: an existing launch is reused. Needs ~20 tADA in the wallet.
+deploy-preprod:
+    cd off-chain && CARDANO_NETWORK=preprod KOIOS_URL=https://preprod.koios.rest/api/v1 npx tsx src/deploy.ts wallet
+    cd off-chain && CARDANO_NETWORK=preprod KOIOS_URL=https://preprod.koios.rest/api/v1 npx tsx src/deploy.ts preprod
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'

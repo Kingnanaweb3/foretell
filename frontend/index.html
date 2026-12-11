@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foretell · Open prediction markets on Cardano</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+
+<!-- Shared drawings. Kept in the page (not display:none) so masks and
+     filters resolve in every browser. -->
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <defs>
+    <path id="kidney" d="M30 19.5 C39.5 19.5 46 26 45.5 33.5 C45.2 38.5 41.5 41 38.6 44.5 C35.6 48.3 36.4 53 40.2 56.5 C44 59 44.5 63.5 41 64.5 C31 66.5 19 59.5 16.8 46 C15 34 19.5 20 30 19.5 Z"/>
+    <radialGradient id="lgFade" cx=".44" cy=".24" r=".88" fx=".44" fy=".24">
+      <stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#fff"/><stop offset=".9" stop-color="#000"/>
+    </radialGradient>
+    <mask id="lgMask" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#lgFade)"/></mask>
+    <radialGradient id="lgPink" cx=".44" cy=".24" r=".9" fx=".44" fy=".24">
+      <stop offset=".5" stop-color="#2A1E22" stop-opacity="0"/><stop offset=".66" stop-color="#4A343B"/>
+      <stop offset=".84" stop-color="#A27C88"/><stop offset="1" stop-color="#EBD9DE" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="lgSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <g id="lgDrop">
+      <use href="#kidney" fill="url(#lgPink)" filter="url(#lgSoft)"/>
+      <use href="#kidney" fill="#0A0A0A" mask="url(#lgMask)"/>
+    </g>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="spec" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <path id="spark" d="M0 -11 C1 -2 2 -1 11 0 C2 1 1 2 0 11 C-1 2 -2 1 -11 0 C-2 -1 -1 -2 0 -11 Z"/>
+  </defs>
+  <symbol id="logo" viewBox="0 0 100 100">
+    <rect width="100" height="100" rx="24" fill="#fff"/>
+    <use href="#lgDrop"/>
+    <use href="#lgDrop" transform="rotate(180 50 50)"/>
+  </symbol>
+</svg>
+
+<div class="frame">
+
+  <header class="nav">
+    <a class="brand" href="#" data-r="down">
+      <svg class="mark" aria-hidden="true"><use href="#logo"/></svg>
+      <span class="wordmark">Foretell</span>
+    </a>
+    <div class="nactions" data-r="down" style="--d:120ms">
+      <a class="np dark" href="https://github.com/Kingnanaweb3/foretell"><span class="dot lime"></span>Read the contracts</a>
+      <a class="np light" href="/app.html"><span class="dot ink"></span>Open app</a>
+    </div>
+  </header>
+
+  <!-- floating objects: a block, a settled check, an ADA coin, sparkles -->
+  <div class="floats" aria-hidden="true">
+    <svg class="float f-cube" data-r="pop" data-p="0.22" style="--d:600ms" viewBox="0 0 60 60">
+      <defs>
+        <linearGradient id="cubeL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EDEDEA"/><stop offset="1" stop-color="#D2D2CE"/></linearGradient>
+        <linearGradient id="cubeR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D4D4D0"/><stop offset="1" stop-color="#ADADA8"/></linearGradient>
+      </defs>
+      <g stroke-linejoin="round" stroke-width="3">
+        <polygon points="30,6 54,18 30,30 6,18" fill="#FFFFFF" stroke="#FFFFFF"/>
+        <polygon points="6,18 30,30 30,55 6,43" fill="url(#cubeL)" stroke="#E6E6E3"/>
+        <polygon points="30,30 54,18 54,43 30,55" fill="url(#cubeR)" stroke="#C4C4C0"/>
+      </g>
+      <ellipse cx="25" cy="16" rx="9" ry="3.6" fill="url(#spec)" transform="rotate(-24 25 16)"/>
+      <path d="M8 19 L29 30" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".9"/>
+    </svg>
+
+    <svg class="float f-check" data-r="pop" data-p="0.14" style="--d:760ms" viewBox="0 0 84 72">
+      <defs>
+        <linearGradient id="gLime" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#EEFFC4"/><stop offset=".55" stop-color="#D7FF82"/><stop offset="1" stop-color="#C6F06A"/>
+        </linearGradient>
+      </defs>
+      <path d="M15 39 L33 55 L68 17" fill="none" stroke="#A6CF4C" stroke-width="16"
+            stroke-linecap="round" stroke-linejoin="round" transform="translate(4 6)"/>
+      <path d="M15 39 L33 55 L68 17" fill="none" stroke="url(#gLime)" stroke-width="16"
+            stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13.5 36.5 L31.5 52.5 L66 15" fill="none" stroke="#fff" stroke-width="3.2" opacity=".6"
+            stroke-linecap="round" stroke-linejoin="round" transform="translate(-1.5 -2.5)"/>
+    </svg>
+
+    <svg class="float f-coin" data-r="pop" data-p="0.3" style="--d:900ms" viewBox="0 0 80 80">
+      <defs>
+        <radialGradient id="gBlue" cx=".35" cy=".3" r=".8">
+          <stop offset="0" stop-color="#EEF5FF"/><stop offset=".5" stop-color="#BFDBFF"/><stop offset="1" stop-color="#A3C8F7"/>
+        </radialGradient>
+      </defs>
+      <circle cx="41" cy="42" r="28" fill="#8DB2EA"/>
+      <circle cx="37" cy="37" r="28" fill="url(#gBlue)"/>
+      <circle cx="37" cy="37" r="20.5" fill="none" stroke="#9DC1F2" stroke-width="2.2"/>
+      <ellipse cx="26" cy="22" rx="11" ry="6" fill="url(#spec)" transform="rotate(-36 26 22)"/>
+      <g fill="none" stroke="#6F98DC" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M28.5 49 L37 24 L45.5 49"/>
+        <path d="M29.5 40.5 H44.5 M31.5 34.5 H42.5"/>
+      </g>
+    </svg>
+
+    <svg class="spk s1" data-r="pop" data-p="0.1" style="--d:1000ms" viewBox="-12 -12 24 24"><use href="#spark"/></svg>
+    <svg class="spk s2" data-r="pop" data-p="0.18" style="--d:1100ms" viewBox="-12 -12 24 24"><use href="#spark"/></svg>
+    <svg class="spk s3" data-r="pop" data-p="0.08" style="--d:1180ms" viewBox="-12 -12 24 24"><use href="#spark"/></svg>
+    <svg class="spk s4" data-r="pop" data-p="0.2" style="--d:1260ms" viewBox="-12 -12 24 24"><use href="#spark"/></svg>
+  </div>
+
+  <section class="hero">
+    <h1><span class="lime"><span class="w" data-r="blur" style="--d:80ms">Open</span> <span class="w" data-r="blur" style="--d:190ms">Prediction</span> <span class="w" data-r="blur" style="--d:300ms">Markets</span></span><br><span class="w" data-r="blur" style="--d:410ms">on</span> <span class="w" data-r="blur" style="--d:520ms">Cardano</span></h1>
+    <p class="sub" data-r="rise" style="--d:560ms">Your market. Your price. No house.</p>
+
+    <div class="cta-zone">
+      <div class="glow" data-r="fade" style="--d:600ms" aria-hidden="true"></div>
+      <div class="cta-tilt" data-r="tilt" style="--d:660ms">
+        <span class="ring r3" data-r="ring" style="--d:980ms" aria-hidden="true"></span>
+        <span class="ring r2" data-r="ring" style="--d:900ms" aria-hidden="true"></span>
+        <span class="ring r1" data-r="ring" style="--d:820ms" aria-hidden="true"></span>
+        <a class="cta" href="/app.html">
+          <svg class="cta-sparks" viewBox="0 0 40 40" aria-hidden="true">
+            <use href="#spark" transform="translate(15 15) scale(.92)"/>
+            <use href="#spark" transform="translate(29 30) scale(.5)"/>
+          </svg>
+          Open app
+        </a>
+        <span class="buddy" data-r="spin" style="--d:940ms" aria-hidden="true">
+          <svg viewBox="0 0 112 112">
+            <defs><linearGradient id="budSide" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D3E0F5"/><stop offset="1" stop-color="#9DB4DE"/></linearGradient></defs>
+            <rect x="9" y="11" width="96" height="96" rx="24" fill="url(#budSide)"/>
+            <svg x="3" y="3" width="96" height="96"><use href="#logo"/></svg>
+          </svg>
+        </span>
+        <span class="dashes" data-r="fade" style="--d:1250ms" aria-hidden="true"><i></i><i></i></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="cards">
+
+    <article class="card c-dark" data-r="card" style="--d:0ms">
+      <span class="tag" data-r="sm" style="--d:200ms">Peer to peer</span>
+      <h3 data-r="sm" style="--d:280ms">No house</h3>
+      <p data-r="sm" style="--d:360ms">Matched by a person, never the platform.</p>
+      <svg class="art art-fan" viewBox="0 0 420 180" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A66"/><stop offset="1" stop-color="#E8456B"/></linearGradient>
+          <linearGradient id="t2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9A8BFF"/><stop offset="1" stop-color="#5C47E0"/></linearGradient>
+          <linearGradient id="t3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6CCBFF"/><stop offset="1" stop-color="#3A7BEA"/></linearGradient>
+          <linearGradient id="t4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC25A"/><stop offset="1" stop-color="#FF7A45"/></linearGradient>
+          <linearGradient id="t5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F79BD0"/><stop offset="1" stop-color="#B66BF0"/></linearGradient>
+          <linearGradient id="t6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5EDCB0"/><stop offset="1" stop-color="#23A47B"/></linearGradient>
+          <linearGradient id="t7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFDA73"/><stop offset="1" stop-color="#F4A13A"/></linearGradient>
+        </defs>
+        <!-- stake ring -->
+        <g class="dial">
+        <circle cx="210" cy="285" r="127" fill="none" stroke="#DCD5FB" stroke-width="38"/>
+        <g stroke="#B9AEF0" stroke-width="2">
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(-8 210 285)"/>
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(8 210 285)"/>
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(-24 210 285)"/>
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(24 210 285)"/>
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(-40 210 285)"/>
+          <line x1="210" y1="285" x2="210" y2="139" transform="rotate(40 210 285)"/>
+        </g>
+        <circle cx="210" cy="285" r="108" fill="#16171C"/>
+        <g font-family="Geist, sans-serif" font-weight="600" font-size="14" fill="#5C47E0" text-anchor="middle">
+          <text x="210" y="163">200</text>
+          <text x="210" y="163" transform="rotate(-16 210 285)">50</text>
+          <text x="210" y="163" transform="rotate(16 210 285)">120</text>
+          <text x="210" y="163" transform="rotate(-32 210 285)">80</text>
+          <text x="210" y="163" transform="rotate(32 210 285)">40</text>
+        </g>
+        </g>
+        <!-- counterparties: every tile is a person -->
+        <g font-family="Geist, sans-serif" text-anchor="middle">
+          <g class="tile" style="--a:-48deg;--td:470ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t1)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#3a1c22">AO</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">YES</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">80 ₳</text></g>
+          <g class="tile" style="--a:-32deg;--td:330ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t2)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#231a4d">KN</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">NO</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">150 ₳</text></g>
+          <g class="tile" style="--a:-16deg;--td:190ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t3)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#10284d">TB</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">YES</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">40 ₳</text></g>
+          <g class="tile" style="--a:48deg;--td:540ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t7)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#4d3410">LU</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">YES</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">95 ₳</text></g>
+          <g class="tile" style="--a:32deg;--td:400ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t6)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#0f3d2c">DF</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">NO</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">60 ₳</text></g>
+          <g class="tile" style="--a:16deg;--td:260ms"><rect x="176" y="24" width="68" height="112" rx="11" fill="url(#t5)"/><rect x="176" y="24" width="68" height="60" rx="11" fill="url(#gloss)"/><circle cx="210" cy="54" r="15" fill="#fff" opacity=".92"/><text x="210" y="58.5" font-size="11" font-weight="600" fill="#3d1a4d">IM</text><text x="210" y="98" font-size="12" font-weight="600" fill="#fff">YES</text><text x="210" y="115" font-size="10.5" fill="#fff" opacity=".85">120 ₳</text></g>
+          <g class="tile-c"><rect x="174" y="20" width="72" height="118" rx="12" fill="url(#t4)" stroke="#fff" stroke-width="4"/><rect x="176" y="22" width="68" height="62" rx="10" fill="url(#gloss)"/><circle cx="210" cy="52" r="16" fill="#fff"/><text x="210" y="56.5" font-size="11.5" font-weight="600" fill="#4d2410">ZE</text><text x="210" y="98" font-size="12.5" font-weight="700" fill="#fff">NO</text><text x="210" y="116" font-size="11" fill="#fff" opacity=".9">200 ₳</text>
+            <rect x="200" y="6" width="20" height="18" rx="5" fill="#16171C" stroke="#fff" stroke-width="3"/></g>
+        </g>
+      </svg>
+    </article>
+
+    <article class="card c-light" data-r="card" style="--d:120ms">
+      <span class="tag" data-r="sm" style="--d:200ms">Rule locked</span>
+      <svg class="art art-rule" viewBox="0 0 300 220" aria-hidden="true">
+        <defs>
+          <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000" flood-opacity=".12"/>
+          </filter>
+        </defs>
+        <!-- big faint angle behind, like the reference -->
+        <g transform="rotate(45 70 -20)">
+          <rect x="-20" y="-110" width="190" height="190" rx="22" fill="#F6F5F2" stroke="#D8D7D2" stroke-width="1.5"/>
+          <rect x="6" y="-84" width="138" height="138" rx="14" fill="none" stroke="#E2E1DC" stroke-width="1.5"/>
+        </g>
+        <!-- the rule, frozen -->
+        <g class="paper"><g transform="rotate(-9 150 120)" filter="url(#cardShadow)">
+          <rect x="95" y="40" width="118" height="158" rx="12" fill="#FFFFFF" stroke="#DCDBD6" stroke-width="1"/>
+          <text x="109" y="62" font-family="Geist Mono, monospace" font-size="9" letter-spacing="1" fill="#8C8C88">RULE</text>
+          <rect x="109" y="72" width="78" height="6" rx="3" fill="#E4E3DF"/>
+          <rect x="109" y="84" width="62" height="6" rx="3" fill="#E4E3DF"/>
+          <g transform="translate(154 128)">
+            <rect x="-17" y="-6" width="34" height="27" rx="6" fill="#16171C"/>
+            <path class="shackle" d="M-10 -6 V-13 A10 10 0 0 1 10 -13 V-6" fill="none" stroke="#16171C" stroke-width="5"/>
+            <circle cx="0" cy="6" r="3.6" fill="#D7FF82"/>
+          </g>
+          <text x="109" y="176" font-family="Geist Mono, monospace" font-size="9" letter-spacing="1" fill="#8C8C88">SOURCE</text>
+          <rect x="109" y="183" width="70" height="6" rx="3" fill="#E4E3DF"/>
+        </g></g>
+        <!-- stakes stacked on the corner -->
+        <g>
+          <g class="coin" style="--td:380ms"><path d="M196 64 v9 a30 13 0 0 0 60 0 v-9" fill="#2B3445"/>
+          <ellipse cx="226" cy="64" rx="30" ry="13" fill="#1B1C20"/>
+          <ellipse cx="226" cy="64" rx="20" ry="8.5" fill="none" stroke="#4A6FA5" stroke-width="2"/></g>
+          <g class="coin" style="--td:500ms"><path d="M204 48 v9 a30 13 0 0 0 60 0 v-9" fill="#2B3445"/>
+          <ellipse cx="234" cy="48" rx="30" ry="13" fill="#1B1C20"/>
+          <ellipse cx="234" cy="48" rx="20" ry="8.5" fill="none" stroke="#4A6FA5" stroke-width="2"/>
+          <ellipse cx="222" cy="42" rx="10" ry="3" fill="url(#spec)" opacity=".35"/></g>
+          <g class="coin" style="--td:620ms"><g transform="rotate(-18 248 26)">
+            <path d="M218 26 v9 a30 13 0 0 0 60 0 v-9" fill="#A8D150"/>
+            <ellipse cx="248" cy="26" rx="30" ry="13" fill="#D7FF82"/>
+            <ellipse cx="248" cy="26" rx="20" ry="8.5" fill="none" stroke="#9CC744" stroke-width="2"/>
+            <ellipse cx="236" cy="20" rx="11" ry="3.5" fill="url(#spec)"/>
+          </g></g>
+        </g>
+      </svg>
+      <div class="ctext" data-r="sm" style="--d:320ms">
+        <h3>The rule<br>is frozen</h3>
+        <p>Written on chain before you stake.</p>
+      </div>
+    </article>
+
+    <article class="card c-lime" data-r="card" style="--d:240ms">
+      <span class="tag" data-r="sm" style="--d:200ms">Void refund</span>
+      <h3 data-r="sm" style="--d:280ms">Your stake<br>comes back</h3>
+      <p data-r="sm" style="--d:360ms">Unsettled markets refund in full, with no fee.</p>
+      <svg class="art art-void" viewBox="0 0 280 200" aria-hidden="true">
+        <!-- the box your stake returns to -->
+        <g class="box">
+        <g stroke="#111" stroke-width="1.8" stroke-linejoin="round">
+          <polygon points="140,84 207,50 274,84 207,118" fill="#FFFFFF"/>
+          <polygon points="140,84 207,118 207,196 140,162" fill="#C5EC69"/>
+          <polygon points="207,118 274,84 274,162 207,196" fill="#B2DA55"/>
+        </g>
+        <g font-family="Geist, sans-serif" font-weight="700" font-size="15" fill="#111"
+           transform="matrix(0.894 0.447 -0.894 0.447 196 62)">
+          <text x="0" y="0">STAKE</text>
+          <text x="0" y="17">BACK</text>
+        </g>
+        <path d="M252 140 v-10 a7 7 0 0 0 -7 -7 h-14 m5 -6 l-6 6 l6 6" fill="none" stroke="#111"
+              stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="skewY(-26) translate(0 118)"/>
+        </g>
+        <!-- the switch: void means refund -->
+        <g transform="rotate(-14 90 140)">
+          <rect x="18" y="122" width="150" height="50" rx="25" fill="#0C0C0E"/>
+          <rect x="18" y="114" width="150" height="50" rx="25" fill="#262729"/>
+          <rect x="22" y="116" width="142" height="22" rx="11" fill="url(#gloss)" opacity=".55"/>
+          <text x="58" y="145" font-family="Geist, sans-serif" font-weight="700" font-size="15" fill="#fff" letter-spacing=".02em">REFUND</text>
+          <g class="knob"><circle cx="141" cy="139" r="18" fill="#fff"/>
+          <ellipse cx="135" cy="131" rx="8" ry="4" fill="url(#spec)"/>
+          <text x="141" y="143" text-anchor="middle" font-family="Geist, sans-serif" font-weight="700" font-size="10" fill="#111">100%</text></g>
+        </g>
+      </svg>
+    </article>
+
+  </section>
+  <div class="pager" role="tablist" aria-label="Cards" data-r="fade" style="--d:300ms">
+    <button role="tab" aria-label="No house" aria-selected="true"></button>
+    <button role="tab" aria-label="The rule is frozen"></button>
+    <button role="tab" aria-label="Your stake comes back"></button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* swipe row dots (phones) */
+  const row = document.querySelector('.cards');
+  const dots = [...document.querySelectorAll('.pager button')];
+  const cards = [...row.children];
+  const active = () => {
+    const max = row.scrollWidth - row.clientWidth;
+    let i = 0, best = 1e9;
+    cards.forEach((c, k) => { const d = Math.abs(c.offsetLeft - row.offsetLeft - row.scrollLeft); if (d < best) { best = d; i = k; } });
+    if (max > 0 && row.scrollLeft >= max - 4) i = cards.length - 1;
+    dots.forEach((d, k) => d.setAttribute('aria-selected', k === i));
+  };
+  row.scrollLeft = 0;
+  row.addEventListener('scroll', () => requestAnimationFrame(active), { passive: true });
+  dots.forEach((d, k) => d.addEventListener('click', () =>
+    row.scrollTo({ left: cards[k].offsetLeft - row.offsetLeft - parseFloat(getComputedStyle(row).paddingLeft), behavior: reduce ? 'auto' : 'smooth' })));
+
+  const els = [...document.querySelectorAll('[data-r]')];
+  if (reduce || !('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); return; }
+
+  /* reveal on scroll, both ways: leaves when it goes out, plays again on return */
+  const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('in', e.isIntersecting)),
+    { threshold: 0.12, rootMargin: '0px 0px -5% 0px' });
+  const late = el => el.closest('.cards, .pager');
+  els.filter(e => !late(e)).forEach(e => io.observe(e));
+  setTimeout(() => els.filter(late).forEach(e => io.observe(e)), 650);   // hero first, then the cards
+
+  /* drift: floating objects move at their own rate as the page scrolls */
+  const drift = [...document.querySelectorAll('[data-p]')];
+  const hero = document.querySelector('.hero');
+  let last = -1, raf = 0;
+  const tick = () => {
+    raf = 0;
+    const y = Math.min(Math.max(scrollY, 0), 1000);
+    if (y === last) return; last = y;
+    drift.forEach(el => el.style.translate = `0 ${(-y * el.dataset.p).toFixed(1)}px`);
+    hero.style.transform = `translateY(${(y * .1).toFixed(1)}px)`;
+  };
+  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(tick); }, { passive: true });
+  tick();
+})();
+</script>
+
+</body>
+</html>

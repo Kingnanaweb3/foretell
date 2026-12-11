@@ -336,8 +336,11 @@ export type ForetellContractInput = {
   provider: ForetellProvider;
   /** "preview", "preprod", "mainnet", or a devnet's `customNetwork(...)`. */
   network: NetworkInput;
-  /** The wallet that pays, gets the change, and signs. */
-  wallet: TxWallet;
+  /**
+   * The wallet that pays, gets the change, and signs. Optional: without one the
+   * contract can still read markets, offers and positions, but not build.
+   */
+  wallet?: TxWallet;
   /** The Settings instance that can pause the protocol. */
   settings: SettingsRef;
   /** Payment key hash the protocol fee is paid to. */
@@ -362,7 +365,7 @@ function valueOf(utxo: UTxO): Record<string, bigint> {
 export class ForetellContract {
   readonly scripts: ForetellScripts;
   private readonly provider: ForetellProvider;
-  private readonly wallet: TxWallet;
+  private readonly wallet: TxWallet | undefined;
   private readonly builder: TxBuilder;
   private readonly networkId: number;
   private readonly treasury: string;
@@ -444,9 +447,17 @@ export class ForetellContract {
     return serializeAddressObj(pubKeyAddress(keyHash), this.networkId);
   }
 
+  /** The wallet that builds, or a clear error when none was given. */
+  private get payer(): TxWallet {
+    if (this.wallet === undefined) {
+      throw new Error("Connect a wallet first: reading needs none, building does.");
+    }
+    return this.wallet;
+  }
+
   /** The payment key hash behind the wallet's change address. */
   private async ownKeyHash(): Promise<string> {
-    const { changeAddress } = await this.builder.readPayer(this.wallet);
+    const { changeAddress } = await this.builder.readPayer(this.payer);
     const { pubKeyHash } = deserializeAddress(changeAddress);
     if (!pubKeyHash) throw new Error("The wallet's change address has no payment key");
     return pubKeyHash;
@@ -485,14 +496,38 @@ export class ForetellContract {
     return { utxo, datum: decodeMarketDatum(utxo.output.plutusData!) };
   }
 
+  /** Every live market of this deployment, newest first by creating transaction. */
+  async fetchMarkets(): Promise<{ marketId: string; utxo: UTxO; datum: MarketDatum }[]> {
+    const utxos = await this.provider.fetchAddressUTxOs(this.scripts.marketAddress);
+    const out: { marketId: string; utxo: UTxO; datum: MarketDatum }[] = [];
+    for (const utxo of utxos) {
+      const token = utxo.output.amount.find((a) => a.unit.startsWith(this.scripts.marketPolicyId));
+      if (token === undefined || utxo.output.plutusData === undefined) continue;
+      try {
+        out.push({
+          marketId: token.unit.slice(this.scripts.marketPolicyId.length),
+          utxo,
+          datum: decodeMarketDatum(utxo.output.plutusData),
+        });
+      } catch {
+        // Anyone can send a UTxO to a script address. Only those carrying the
+        // policy's token AND a datum that decodes are markets; skip the rest.
+      }
+    }
+    return out;
+  }
+
   /** Every unmatched offer, or only those on one market. */
   async fetchOffers(
     marketId?: string,
   ): Promise<{ utxo: UTxO; datum: OfferDatum }[]> {
     const utxos = await this.provider.fetchAddressUTxOs(this.scripts.offerAddress);
     return utxos
-      .filter((u) => u.output.plutusData !== undefined)
-      .map((utxo) => ({ utxo, datum: decodeOfferDatum(utxo.output.plutusData!) }))
+      .flatMap((utxo) => {
+        // Anyone can send a UTxO to a script address; skip what isn't ours.
+        if (utxo.output.plutusData === undefined) return [];
+        try { return [{ utxo, datum: decodeOfferDatum(utxo.output.plutusData) }]; } catch { return []; }
+      })
       .filter((o) => marketId === undefined || o.datum.market === marketId);
   }
 
@@ -502,8 +537,11 @@ export class ForetellContract {
   ): Promise<{ utxo: UTxO; datum: PositionDatum }[]> {
     const utxos = await this.provider.fetchAddressUTxOs(this.scripts.positionAddress);
     return utxos
-      .filter((u) => u.output.plutusData !== undefined)
-      .map((utxo) => ({ utxo, datum: decodePositionDatum(utxo.output.plutusData!) }))
+      .flatMap((utxo) => {
+        // Anyone can send a UTxO to a script address; skip what isn't ours.
+        if (utxo.output.plutusData === undefined) return [];
+        try { return [{ utxo, datum: decodePositionDatum(utxo.output.plutusData) }]; } catch { return []; }
+      })
       .filter((p) => marketId === undefined || p.datum.market === marketId);
   }
 
@@ -541,7 +579,7 @@ export class ForetellContract {
     if (terms.bond <= 0n) throw new Error("bond must be positive");
 
     const settingsUtxo = await this.settingsUtxo(settings);
-    const { utxos } = await this.builder.readPayer(this.wallet);
+    const { utxos } = await this.builder.readPayer(this.payer);
     const seed = utxos[0];
     if (seed === undefined) throw new Error("No UTxOs found in wallet");
 
@@ -566,7 +604,7 @@ export class ForetellContract {
         }),
         referenceInput({ utxo: settingsUtxo, label: "settings" }),
       ],
-      { payer: this.wallet },
+      { payer: this.payer },
     );
     return { built, marketId };
   };
@@ -620,7 +658,7 @@ export class ForetellContract {
         }),
       );
     }
-    return this.builder.build(parts as never, { payer: this.wallet });
+    return this.builder.build(parts as never, { payer: this.payer });
   }
 
   /**
@@ -747,7 +785,7 @@ export class ForetellContract {
           label: "offer",
         }),
       ],
-      { payer: this.wallet },
+      { payer: this.payer },
     );
   };
 
@@ -805,7 +843,7 @@ export class ForetellContract {
         guard.pubKey({ keyHash: taker }),
         validity({ until }),
       ],
-      { payer: this.wallet },
+      { payer: this.payer },
     );
   };
 
@@ -826,7 +864,7 @@ export class ForetellContract {
         }),
         guard.pubKey({ keyHash: offer.maker }),
       ],
-      { payer: this.wallet },
+      { payer: this.payer },
     );
   };
 
@@ -878,7 +916,7 @@ export class ForetellContract {
         }),
       );
     }
-    return this.builder.build(parts as never, { payer: this.wallet });
+    return this.builder.build(parts as never, { payer: this.payer });
   };
 
   /**
@@ -915,7 +953,7 @@ export class ForetellContract {
           label: "refundNo",
         }),
       ],
-      { payer: this.wallet },
+      { payer: this.payer },
     );
   };
 }
