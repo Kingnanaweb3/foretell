@@ -107,14 +107,57 @@ a{color:inherit;text-decoration:none}
 
 @media(max-width:1180px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))} .nav a{padding:10px 12px;letter-spacing:.1em}}
 @media(max-width:980px){.nav{display:none}}
+.tabbar,.dots{display:none}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;padding:11px 16px;border-radius:12px;font-size:14px;
+  background:#24252B;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 30px rgba(0,0,0,.5);white-space:nowrap}
+
+/* ── phone: Kalshi's mobile layout ── */
 @media(max-width:720px){
-  .grid{grid-template-columns:1fr}
-  .bar{height:68px;flex-wrap:wrap} .search{order:3;flex-basis:100%;height:44px;margin-bottom:12px}
-  .bar{height:auto;padding-top:14px} .net{display:none}
-  .btn{height:42px;padding:0 16px;font-size:14.5px}
-  .logo b{font-size:23px}
-  .tabs button{font-size:15.5px} .tabs button.on::after{bottom:-19px}
-  .head{margin:22px 0 16px} .drop{height:44px} .drop select{font-size:14.5px}
-  .card{padding:18px 16px 16px}
-  .pct{width:84px;height:46px;font-size:18px}
+  body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+  .wrap{padding:0 16px}
+  .grid{grid-template-columns:1fr;gap:16px;padding-bottom:24px}
+  .bar{height:72px;gap:12px;flex-wrap:wrap}
+  .net{display:none}
+  .logo img{width:30px;height:30px}
+  .logo b{font-size:30px;letter-spacing:-.055em}
+  .btn{height:44px;padding:0 20px;font-size:16px}
+  /* search lives in the bottom bar; it opens as a full-width field */
+  .search{display:none;order:3;flex-basis:100%;height:46px;margin:0 0 12px}
+  .search.open{display:flex}
+  .tabs{gap:24px;padding:10px 0 16px;border-bottom:0}
+  .tabs button{font-size:17px}
+  .tabs button.on::after{bottom:-8px}
+  .tabs .n{display:none}
+  .head{margin:18px 0 20px;flex-wrap:nowrap}
+  .head h1{font-size:34px;letter-spacing:-.05em}
+  /* the sort menu becomes Kalshi's round "..." button; the native picker opens on tap */
+  .drop{width:72px;height:50px;justify-content:center}
+  .drop::after{display:none}
+  .drop select{position:absolute;inset:0;opacity:0;padding:0}
+  .dots{display:flex;gap:4px}
+  .dots i{width:5px;height:5px;border-radius:50%;background:#EDEDF0}
+  .card{padding:18px 16px 16px;border-radius:18px}
+  .top{min-height:0;gap:14px}
+  .tile{width:44px;height:44px;border-radius:11px;font-size:19px}
+  .top h3{font-size:18px}
+  .sub{font-size:13px}
+  .rows{margin-top:14px;gap:6px}
+  .row{min-height:48px;gap:12px}
+  .side{width:34px;height:34px;font-size:10px}
+  .label b{font-size:17.5px;font-weight:450}
+  .label u{height:3px;margin-top:7px;max-width:120px}
+  .x{font-size:13px;min-width:44px}
+  .pct{width:74px;height:40px;font-size:18px}
+  .pct.none,.pct.lost,.pct.prop,.pct.refund{font-size:13px}
+  .foot{padding-top:14px;font-size:13.5px}
+  .banner{margin:12px 0 0;padding:9px 12px;font-size:12.5px;line-height:1.35;border-radius:12px}
+  .banner b{font-size:10.5px;white-space:nowrap}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:15;justify-content:space-around;
+    padding:10px 8px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(18,19,22,.86),rgba(13,14,17,.97));backdrop-filter:blur(16px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+  .tabbar button{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:64px;font-size:12.5px;font-weight:500;color:#8E8F96}
+  .tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar button.on,.tabbar button.lit{color:var(--ink)}
+  .tabbar button.on svg{stroke:var(--lime)}
 }

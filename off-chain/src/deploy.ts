@@ -7,7 +7,7 @@
 // is never printed. Everything this writes to ../deployments/preprod.json is
 // public chain data: script addresses, policy ids, key hashes, tx hashes.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
-import { MeshWallet, deserializeAddress } from "@meshsdk/core";
+import { MeshWallet, TxBuilder, deserializeAddress, output } from "@meshsdk/core";
 import { ForetellContract } from "./foretell.js";
 import { createWalletFromEnv, loadDeployment, loadEnv, resolveNetwork, saveDeployment, waitForTx } from "./node.js";
 import { launchSettings, settingsRefFor } from "./settings.js";
@@ -93,6 +93,24 @@ async function preprod(): Promise<void> {
   console.log(JSON.stringify(record.scripts, null, 2));
 }
 
+// Pays test ADA from the deploy wallet, e.g. to fund the keeper's fee wallet.
+async function send(to: string | undefined, ada: string | undefined): Promise<void> {
+  requirePreprod();
+  if (!to?.startsWith("addr_test1") || !ada || !(Number(ada) > 0)) throw new Error("Usage: deploy.ts send <addr_test1...> <ada>");
+  const env = loadEnv();
+  if (!env.ok) throw new Error(`Missing: ${env.missing.join(", ")}`);
+  const { wallet: w, provider } = await createWalletFromEnv(env.env);
+  const network = await resolveNetwork(env.env, provider);
+  const builder = new TxBuilder({ network, provider });
+  const built = await builder.build([output({ address: to, value: { lovelace: BigInt(Math.round(Number(ada) * 1e6)) } })], { payer: w });
+  await built.sign();
+  await built.submit();
+  console.log(`Sent ${ada} tADA to ${to}: ${built.txHash}`);
+  await waitForTx(provider, built.txHash, await w.getChangeAddress());
+  console.log("Confirmed.");
+}
+
 const cmd = process.argv[2];
-(cmd === "wallet" ? wallet() : cmd === "preprod" ? preprod() : Promise.reject(new Error("Usage: deploy.ts wallet | preprod")))
+(cmd === "wallet" ? wallet() : cmd === "preprod" ? preprod() : cmd === "send" ? send(process.argv[3], process.argv[4])
+  : Promise.reject(new Error("Usage: deploy.ts wallet | preprod | send <address> <ada>")))
   .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
