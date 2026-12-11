@@ -349,6 +349,9 @@ export type ForetellContractInput = {
   feeBps: number;
 };
 
+/** The smallest fee output a claim makes: above the ledger minimum for a key address. */
+export const MIN_FEE_OUTPUT = 1_000_000n;
+
 /** The lovelace held by a UTxO. */
 const lovelaceOf = (utxo: UTxO): bigint =>
   BigInt(utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
@@ -878,6 +881,17 @@ export class ForetellContract {
   }
 
   /**
+   * What a claim actually pays the treasury. The validator asks for at least
+   * the fee; an output can't hold less than the ledger's minimum (under 1 ADA
+   * for a plain key address), so on a small pot the fee output is raised to
+   * 1 ADA rather than the claim failing to build.
+   */
+  feePaidOn(pot: bigint): bigint {
+    const fee = this.feeOn(pot);
+    return fee > 0n && fee < MIN_FEE_OUTPUT ? MIN_FEE_OUTPUT : fee;
+  }
+
+  /**
    * Take the pot on a finalised market. The market is READ as a reference
    * input, never spent, so any number of positions settle in the same block.
    *
@@ -895,7 +909,7 @@ export class ForetellContract {
     }
     const winner =
       market.status.outcome === "Yes" ? p.yesParty : p.noParty;
-    const fee = this.feeOn(p.yesStake + p.noStake);
+    const fee = this.feePaidOn(p.yesStake + p.noStake);
 
     const parts: unknown[] = [
       spend.plutus({
