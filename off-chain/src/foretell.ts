@@ -615,7 +615,8 @@ export class ForetellContract {
   /**
    * Move a market to a new status, carrying its terms and value forward. Every
    * transition is the same shape: spend the market, write it back with one
-   * field changed, optionally adding a bond.
+   * field changed, optionally adding a bond or paying bonds out to the keys
+   * the validator names.
    */
   private async transition(
     marketId: string,
@@ -623,6 +624,8 @@ export class ForetellContract {
     next: (current: MarketDatum) => MarketStatus,
     options: {
       addBond?: boolean;
+      /** Bonds leaving the market: lovelace to each payment key. */
+      payouts?: { keyHash: string; lovelace: bigint }[];
       signers?: string[];
       from?: number;
       until?: number;
@@ -630,6 +633,8 @@ export class ForetellContract {
   ): Promise<BuiltTx> {
     const { utxo, datum } = await this.fetchMarket(marketId);
     const bond = options.addBond ? datum.bond : 0n;
+    const payouts = options.payouts ?? [];
+    const paidOut = payouts.reduce((sum, p) => sum + p.lovelace, 0n);
 
     const parts: unknown[] = [
       spend.plutus({
@@ -642,7 +647,7 @@ export class ForetellContract {
         address: this.scripts.marketAddress,
         // Terms are frozen: only `status` differs, and the identity token and
         // any bonds already posted ride along.
-        value: { ...valueOf(utxo), lovelace: lovelaceOf(utxo) + bond },
+        value: { ...valueOf(utxo), lovelace: lovelaceOf(utxo) + bond - paidOut },
         datum: {
           type: "inline",
           data: marketDatumData({ ...datum, status: next(datum) }),
@@ -650,6 +655,15 @@ export class ForetellContract {
         label: "market",
       }),
     ];
+    payouts.forEach((p, i) => {
+      parts.push(
+        output({
+          address: this.keyAddress(p.keyHash),
+          value: { lovelace: p.lovelace },
+          label: `bond-${i}`,
+        }),
+      );
+    });
     for (const keyHash of options.signers ?? []) {
       parts.push(guard.pubKey({ keyHash }));
     }
@@ -720,12 +734,13 @@ export class ForetellContract {
     if (datum.status.kind !== "Resolving") {
       throw new Error(`Market ${marketId} is ${datum.status.kind}, not Resolving`);
     }
-    const { proposed, challengeUntil } = datum.status;
+    const { proposed, proposer, challengeUntil } = datum.status;
     return this.transition(
       marketId,
       actionConfirm,
       () => ({ kind: "Finalised", outcome: proposed }),
-      { from: challengeUntil },
+      // The proposal stood: its bond goes back to the proposer.
+      { from: challengeUntil, payouts: [{ keyHash: proposer, lovelace: datum.bond }] },
     );
   };
 
@@ -741,11 +756,14 @@ export class ForetellContract {
         `Need ${datum.quorum} committee signatures, got ${members.length}`,
       );
     }
+    // Whoever the committee proves right takes both bonds.
+    const { proposed, proposer, challenger } = datum.status;
+    const winner = outcome === proposed ? proposer : challenger;
     return this.transition(
       marketId,
       actionDecide(outcome),
       () => ({ kind: "Finalised", outcome }),
-      { signers: members },
+      { signers: members, payouts: [{ keyHash: winner, lovelace: 2n * datum.bond }] },
     );
   };
 
@@ -758,8 +776,22 @@ export class ForetellContract {
     if (datum.status.kind === "Finalised" || datum.status.kind === "Void") {
       throw new Error(`Market ${marketId} is already ${datum.status.kind}`);
     }
+    // Nobody was proven wrong: every bond posted goes back to whoever posted it.
+    const st = datum.status;
+    const payouts =
+      st.kind === "Resolving"
+        ? [{ keyHash: st.proposer, lovelace: datum.bond }]
+        : st.kind === "Disputed"
+          ? st.proposer === st.challenger
+            ? [{ keyHash: st.proposer, lovelace: 2n * datum.bond }]
+            : [
+                { keyHash: st.proposer, lovelace: datum.bond },
+                { keyHash: st.challenger, lovelace: datum.bond },
+              ]
+          : [];
     return this.transition(marketId, actionExpire, () => ({ kind: "Void" }), {
       from: datum.resolveBy,
+      payouts,
     });
   };
 
