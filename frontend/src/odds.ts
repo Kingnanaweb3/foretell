@@ -19,14 +19,28 @@ export type MarketView = {
   deals: number;
 };
 
+/**
+ * The best open offer for someone who wants to back `side`: the one whose maker
+ * backs the other side and asks the backer for the least per unit of pot.
+ * `skipMaker` leaves out offers a given key posted (you can't take your own).
+ */
+export function bestOffer<T extends { datum: OfferDatum }>(
+  side: Side, offers: T[], now = Date.now(), skipMaker?: string,
+): T | null {
+  let best: T | null = null;
+  for (const o of offers) {
+    const d = o.datum;
+    if (d.makerSide === side || d.expiry <= now || d.maker === skipMaker) continue;
+    const b = best?.datum;
+    if (!b || d.takerStake * (b.makerStake + b.takerStake) < b.takerStake * (d.makerStake + d.takerStake)) best = o;
+  }
+  return best;
+}
+
 function bestFor(side: Side, offers: OfferDatum[], now: number): SidePrice {
   const usable = offers.filter((o) => o.makerSide !== side && o.expiry > now);
-  if (usable.length === 0) return null;
-  let best = usable[0];
-  for (const o of usable) {
-    // the best price for the backer is the lowest stake per unit of pot
-    if (o.takerStake * (best.makerStake + best.takerStake) < best.takerStake * (o.makerStake + o.takerStake)) best = o;
-  }
+  const best = bestOffer(side, usable.map((datum) => ({ datum })), now)?.datum;
+  if (!best) return null;
   const pot = Number(best.makerStake + best.takerStake);
   return { chance: Number(best.takerStake) / pot, payout: pot / Number(best.takerStake), offers: usable.length };
 }

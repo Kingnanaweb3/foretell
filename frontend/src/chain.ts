@@ -1,6 +1,6 @@
 // Everything the app knows about the chain: which network, which provider,
 // which deployment, and the connected wallet. Screens import from here only.
-import { BlockfrostProvider, BrowserWallet, KoiosProvider } from "@meshsdk/core";
+import { BlockfrostProvider, BrowserWallet, KoiosProvider, deserializeAddress } from "@meshsdk/core";
 import { ForetellContract } from "@foretell/foretell";
 import type { SettingsRef } from "@foretell/contract";
 import deploymentFile from "../../deployments/preprod.json";
@@ -48,7 +48,7 @@ export function contractFor(wallet?: BrowserWallet): ForetellContract | null {
 }
 
 // ── wallet ────────────────────────────────────────────────────────────────
-export type Connected = { wallet: BrowserWallet; id: string; name: string; icon: string; address: string; lovelace: bigint };
+export type Connected = { wallet: BrowserWallet; id: string; name: string; icon: string; address: string; keyHash: string; lovelace: bigint };
 
 export const installedWallets = () => BrowserWallet.getInstalledWallets();
 
@@ -63,9 +63,31 @@ export async function connect(id: string): Promise<Connected> {
   }
   const address = await wallet.getChangeAddress();
   const lovelace = BigInt(await wallet.getLovelace());
+  const keyHash = deserializeAddress(address).pubKeyHash;
+  if (!keyHash) throw new Error("This wallet's address has no payment key, so it can't sign for Foretell. Use a normal wallet account.");
   try { localStorage.setItem("foretell.wallet", id); } catch { /* private mode */ }
-  return { wallet, id, name: info?.name ?? id, icon: info?.icon ?? "", address, lovelace };
+  return { wallet, id, name: info?.name ?? id, icon: info?.icon ?? "", address, keyHash, lovelace };
 }
+
+/** The wallet's balance read again, after a transaction lands. */
+export async function balanceOf(me: Connected): Promise<bigint> {
+  return BigInt(await me.wallet.getLovelace());
+}
+
+/** A payment key hash from a bech32 address, or the hash itself if given one. */
+export function keyHashOf(input: string): string | null {
+  const s = input.trim();
+  if (/^[0-9a-f]{56}$/i.test(s)) return s.toLowerCase();
+  try { return deserializeAddress(s).pubKeyHash || null; } catch { return null; }
+}
+
+// The judges a new market gets unless its creator names others: the Foretell
+// deploy key (also the treasury) and the keeper's key. Two of them must agree.
+const KEEPER_KEY = "9081e3a34c1a91c33a683943941c94d923d73fa32792b009aab3b979";
+export const defaultJudges = (): string[] => [deployment.treasury, KEEPER_KEY].filter((k): k is string => !!k);
+
+export const explorerTx = (hash: string) =>
+  `https://${network === "mainnet" ? "" : `${network}.`}cardanoscan.io/transaction/${hash}`;
 
 export function lastWallet(): string | null {
   try { return localStorage.getItem("foretell.wallet"); } catch { return null; }
@@ -81,5 +103,13 @@ export const ada = (lovelace: bigint) => {
   return `${whole.toLocaleString("en-US")}${f} ₳`;
 };
 export const shortAddr = (a: string) => `${a.slice(0, 12)}…${a.slice(-6)}`;
+export const shortKey = (k: string) => `${k.slice(0, 6)}…${k.slice(-4)}`;
+/** "12.5" -> 12_500_000n lovelace; null when it isn't a positive amount. */
+export function lovelaceFrom(input: string): bigint | null {
+  const m = input.trim().replace(/,/g, "").match(/^(\d+)(?:\.(\d{0,6}))?$/);
+  if (!m) return null;
+  const v = BigInt(m[1]) * 1_000_000n + BigInt((m[2] ?? "").padEnd(6, "0") || "0");
+  return v > 0n ? v : null;
+}
 export const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
