@@ -17,7 +17,7 @@ One command, against preprod, with no keys needed:
 just app          # installs, then serves the landing page and the app on http://localhost:4321
 ```
 
-Open http://localhost:4321/app.html and connect a Cardano browser wallet (Lace, Eternl or similar) switched to **Preprod**. Test ADA comes from the [Cardano faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+Open http://localhost:4321/app and connect a Cardano browser wallet (Lace, Eternl or similar) switched to **Preprod**. Test ADA comes from the [Cardano faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
 The app reads the chain through public Koios by default. To use your own key, copy `frontend/.env.example` to `frontend/.env.local` and set one of:
 

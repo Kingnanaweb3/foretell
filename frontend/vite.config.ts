@@ -9,8 +9,21 @@ import wasm from "vite-plugin-wasm";
 // to the same versions as off-chain/package.json.
 const offChain = resolve(__dirname, "../off-chain");
 
+// /app serves app.html, in dev and preview the same as on Vercel (cleanUrls).
+const cleanAppUrl = () => {
+  const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
+    if (req.url && /^\/app\/?(\?|$)/.test(req.url)) req.url = req.url.replace(/^\/app\/?/, "/app.html");
+    next();
+  };
+  return {
+    name: "clean-app-url",
+    configureServer(s: { middlewares: { use: (f: typeof rewrite) => void } }) { s.middlewares.use(rewrite); },
+    configurePreviewServer(s: { middlewares: { use: (f: typeof rewrite) => void } }) { s.middlewares.use(rewrite); },
+  };
+};
+
 export default defineConfig({
-  plugins: [wasm(), nodePolyfills({ include: ["buffer", "process", "util", "stream", "events", "crypto"], globals: { Buffer: true, process: true, global: true } })],
+  plugins: [cleanAppUrl(), wasm(), nodePolyfills({ include: ["buffer", "process", "util", "stream", "events", "crypto"], globals: { Buffer: true, process: true, global: true } })],
   resolve: {
     alias: { "@foretell": resolve(offChain, "src") },
     // one copy of each library, whichever folder imports it

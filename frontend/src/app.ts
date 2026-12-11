@@ -121,7 +121,7 @@ function render() {
   <div class="wrap">
     <header class="bar">
       <a class="logo" href="/"><img src="/logo.svg" alt=""><b>Foretell</b></a>
-      <nav class="nav"><a class="on" href="/app.html">Markets</a><a href="#deals">My deals</a><a href="#new">New market</a></nav>
+      <nav class="nav"><a class="on" href="/app">Markets</a><a href="#deals">My deals</a><a href="#new">New market</a></nav>
       <label class="search${S.searching ? " open" : ""}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" placeholder="Find a market" value="${esc(S.q)}" autocomplete="off"></label>
       <div class="right">

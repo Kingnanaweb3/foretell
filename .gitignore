@@ -32,3 +32,4 @@ devnet/yaci-cli.history
 
 # Keeper wallet phrase, pasted into Railway variables; never committed.
 off-chain/.env.keeper
+off-chain/.env.demo
