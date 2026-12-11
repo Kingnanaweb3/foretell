@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd frontend && npm ci --no-audit --no-fund",
+  "buildCommand": "node off-chain/scripts/bundle-blueprint.mjs && cd frontend && npm run build",
+  "outputDirectory": "frontend/dist"
+}
