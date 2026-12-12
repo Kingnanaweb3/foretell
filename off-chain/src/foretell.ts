@@ -362,6 +362,13 @@ function valueOf(utxo: UTxO): Record<string, bigint> {
   return value;
 }
 
+/**
+ * The longest validity window this library puts on a transaction. Plutus
+ * transactions can't have an upper bound past the ledger's horizon, so any
+ * deadline further out is capped to this; it only shortens the window.
+ */
+export const MAX_TTL_MS = 20 * 60_000;
+
 export class ForetellContract {
   readonly scripts: ForetellScripts;
   private readonly provider: ForetellProvider;
@@ -654,7 +661,7 @@ export class ForetellContract {
       parts.push(
         validity({
           ...(options.from !== undefined ? { from: options.from } : {}),
-          ...(options.until !== undefined ? { until: options.until } : {}),
+          ...(options.until !== undefined ? { until: Math.min(options.until, Date.now() + MAX_TTL_MS) } : {}),
         }),
       );
     }
@@ -822,7 +829,11 @@ export class ForetellContract {
     };
 
     // Both the offer's own expiry and the market's deadline bound the match.
-    const until = Math.min(offer.expiry, market.deadline);
+    // A shorter window is just as valid on chain (the validator checks the
+    // upper bound is at or before both), and Plutus transactions can't carry
+    // an upper bound past the ledger's time horizon (about 1.5 days on
+    // preprod): a far deadline would make the take fail with PastHorizon.
+    const until = Math.min(offer.expiry, market.deadline, Date.now() + MAX_TTL_MS);
 
     return this.builder.build(
       [

@@ -116,13 +116,13 @@ a{color:inherit;text-decoration:none}
   body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
   .wrap{padding:0 16px}
   .grid{grid-template-columns:1fr;gap:16px;padding-bottom:24px}
-  .bar{height:72px;gap:12px;flex-wrap:wrap}
+  .bar{height:auto;min-height:72px;padding:13px 0;gap:12px;row-gap:12px;flex-wrap:wrap}
   .net{display:none}
   .logo img{width:30px;height:30px}
   .logo b{font-size:30px;letter-spacing:-.055em}
   .btn{height:44px;padding:0 20px;font-size:16px}
   /* search lives in the bottom bar; it opens as a full-width field */
-  .search{display:none;order:3;flex-basis:100%;height:46px;margin:0 0 12px}
+  .search{display:none;order:3;flex-basis:100%;height:46px;margin:0}
   .search.open{display:flex}
   .tabs{gap:24px;padding:10px 0 16px;border-bottom:0}
   .tabs button{font-size:17px}

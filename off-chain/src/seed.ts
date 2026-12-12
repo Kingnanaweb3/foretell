@@ -10,7 +10,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { MeshWallet, TxBuilder, deserializeAddress, output } from "@meshsdk/core";
 import { ForetellContract, type MarketTerms, type Side } from "./foretell.js";
-import { chainTime } from "./settings.js";
 import { createWalletFromEnv, loadEnv, resolveNetwork, waitForTx } from "./node.js";
 
 const STATE = "seed.preprod.json";
@@ -23,6 +22,21 @@ const st: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf-8")) :
 const save = () => writeFileSync(STATE, `${JSON.stringify(st, null, 2)}\n`);
 const log = (s: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Chain time from Koios' tip. (settings.ts' chainTime asks the Blockfrost-style
+// "blocks/latest" path, which Koios does not serve.)
+const KOIOS = "https://preprod.koios.rest/api/v1";
+async function koiosTip(): Promise<{ block_no: number; block_time: number }> {
+  return ((await (await fetch(`${KOIOS}/tip`)).json()) as { block_no: number; block_time: number }[])[0];
+}
+const chainTime = async (_?: unknown) => (await koiosTip()).block_time * 1000;
+// SEED_BUDGET_MS lets a host that kills long commands run this in rounds: no
+// new step starts once the budget is spent, and every transaction is recorded
+// the moment it is submitted, so a rerun never sends it twice.
+const started = Date.now();
+const BUDGET = Number(process.env.SEED_BUDGET_MS ?? Infinity);
+function more(): void {
+  if (Date.now() - started > BUDGET) { log("round done; run again to continue"); process.exit(0); }
+}
 
 function phraseFrom(file: string): string[] | null {
   if (!existsSync(file)) return null;
@@ -54,6 +68,7 @@ async function main() {
   // One step = build, sign, submit, wait, record. Skips if already recorded.
   async function step(name: string, who: string, build: () => Promise<{ sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }>) {
     if (st.txs[name]) return st.txs[name];
+    more();
     const built = await build();
     await built.sign();
     await built.submit();
@@ -72,23 +87,31 @@ async function main() {
   const base = { resolver: kA, committee: [kA, kB, kK], quorum: 2, bond: ADA(10) };
   async function open(key: string, t: Omit<MarketTerms, keyof typeof base>) {
     if (st.markets[key]) return st.markets[key];
-    let id = "";
-    await step(`create:${key}`, addrA, async () => { const r = await cA.createMarket(dep.settings, { ...base, ...t }); id = r.marketId; return r.built; });
-    st.markets[key] = id; save();
-    return id;
+    more();
+    const { built, marketId } = await cA.createMarket(dep.settings, { ...base, ...t });
+    await built.sign();
+    await built.submit();
+    st.txs[`create:${key}`] = built.txHash; st.markets[key] = marketId; save();
+    log(`create:${key}: ${built.txHash}`);
+    await waitForTx(provider, built.txHash, addrA, 300_000);
+    return marketId;
   }
   const offer = (name: string, c: ForetellContract, who: string, market: string, side: Side, mine: number, theirs: number, expiry: number) =>
     step(`offer:${name}`, who, () => c.postOffer({ market, makerSide: side, makerStake: ADA(mine), takerStake: ADA(theirs), expiry }));
   async function take(name: string, c: ForetellContract, who: string, market: string, offerTx: string) {
     if (st.txs[`take:${name}`]) return;
-    const o = (await c.fetchOffers(market)).find((x) => x.utxo.input.txHash === offerTx);
+    let o;
+    for (let i = 0; i < 20 && !o; i++) {
+      o = (await c.fetchOffers(market)).find((x) => x.utxo.input.txHash === offerTx);
+      if (!o) await sleep(6000);
+    }
     if (!o) throw new Error(`offer ${offerTx} not found`);
     await step(`take:${name}`, who, () => c.takeOffer(dep.settings, o.utxo));
   }
 
   // 2. The two live demo markets. Their questions are about preprod itself, so
   //    the answer is checkable by anyone on cardanoscan in minutes.
-  const tip = ((await (await fetch("https://preprod.koios.rest/api/v1/tip")).json()) as { block_no: number }[])[0].block_no;
+  const tip = (await koiosTip()).block_no;
   const now = await chainTime(provider);
   const fastDeadline = now + 18 * MIN;
   const settleId = await open("demo-settle", {
@@ -142,28 +165,50 @@ async function main() {
     }
   }
 
-  // 4. Settle path: after trading closes, the reporter (A) says Yes. The keeper
-  //    on Railway confirms once the challenge window ends; the winner collects.
-  if (!st.txs["propose:demo-settle"]) {
-    const d = (await cA.fetchMarket(settleId)).datum;
-    log(`waiting for demo-settle trading to close at ${new Date(d.deadline).toISOString()}`);
-    while ((await chainTime(provider)) < d.deadline + 30_000) await sleep(10_000);
-    await step("propose:demo-settle", addrA, async () => cA.propose(settleId, "Yes", (await chainTime(provider)) + 5 * MIN));
-  }
-  if (!st.txs["claim:demo-settle"]) {
-    log("waiting for the keeper to confirm demo-settle");
-    for (;;) { const s = (await cA.fetchMarket(settleId)).datum.status; if (s.kind === "Finalised") break; await sleep(15_000); }
-    const pos = (await cA.fetchPositions(settleId))[0];
-    await step("claim:demo-settle", addrA, () => cA.claim(pos.utxo)); // A backed Yes, Yes won
+  // 4. Refunds. A voided market returns every stake in full, with no fee.
+  //    Anyone may submit the refund; it must pay both sides exactly.
+  for (const key of ["demo-void", "demo-settle"]) {
+    const id = st.markets[key];
+    if (!id || st.txs[`refund:${key}`]) continue;
+    for (;;) {
+      if ((await cA.fetchMarket(id)).datum.status.kind === "Void") break;
+      if (key !== "demo-void") break; // demo-settle is only refunded if the keeper voided it
+      log("waiting for the keeper to void demo-void"); more(); await sleep(15_000);
+    }
+    if ((await cA.fetchMarket(id)).datum.status.kind !== "Void") continue;
+    const pos = (await cA.fetchPositions(id))[0];
+    if (pos) await step(`refund:${key}`, addrA, () => cA.refund(pos.utxo));
   }
 
-  // 5. Void path: the reporter stays silent; the keeper voids it after
-  //    resolveBy; anyone can refund, and both sides get their exact stakes.
-  if (!st.txs["refund:demo-void"]) {
-    log("waiting for the keeper to void demo-void");
-    for (;;) { const s = (await cA.fetchMarket(voidId)).datum.status; if (s.kind === "Void") break; await sleep(15_000); }
-    const pos = (await cA.fetchPositions(voidId))[0];
-    await step("refund:demo-void", addrA, () => cA.refund(pos.utxo));
+  // 5. Settle path, on a fresh 10 minute market if the first one ran out of
+  //    time: trading closes, the reporter (A) says Yes, the keeper on Railway
+  //    confirms once the 5 minute challenge window ends, the winner collects.
+  let sk = "demo-settle";
+  if ((await cA.fetchMarket(st.markets[sk])).datum.status.kind === "Void") sk = "demo-settle-2";
+  if (sk === "demo-settle-2" && !st.markets[sk]) {
+    const t2 = (await koiosTip()).block_no, now2 = await chainTime(), dl = now2 + 10 * MIN;
+    await open(sk, {
+      question: `Will Cardano preprod reach block ${t2 + 12} before ${new Date(dl).toISOString().slice(11, 16)} UTC on ${new Date(dl).toISOString().slice(0, 10)}?`,
+      rule: `Yes if block ${t2 + 12} on preprod has a timestamp before ${new Date(dl).toISOString()} on preprod.cardanoscan.io, otherwise No.`,
+      deadline: dl, resolveBy: dl + 3 * H,
+    });
+  }
+  const sid = st.markets[sk];
+  const sm = (await cA.fetchMarket(sid)).datum;
+  if (sk === "demo-settle-2") {
+    const ot = await offer(`${sk}-A`, cA, addrA, sid, "Yes", 30, 70, sm.deadline);
+    await take(sk, cB, addrB, sid, ot);
+  }
+  if (!st.txs[`propose:${sk}`]) {
+    log(`waiting for ${sk} trading to close at ${new Date(sm.deadline).toISOString()}`);
+    while ((await chainTime()) < sm.deadline + 30_000) { more(); await sleep(10_000); }
+    await step(`propose:${sk}`, addrA, async () => cA.propose(sid, "Yes", (await chainTime()) + 5 * MIN));
+  }
+  if (!st.txs[`claim:${sk}`]) {
+    log(`waiting for the keeper to confirm ${sk}`);
+    for (;;) { const s2 = (await cA.fetchMarket(sid)).datum.status; if (s2.kind === "Finalised") break; more(); await sleep(15_000); }
+    const pos = (await cA.fetchPositions(sid))[0];
+    await step(`claim:${sk}`, addrA, () => cA.claim(pos.utxo)); // A backed Yes, Yes won
   }
   log("seed complete");
 }

@@ -25,10 +25,15 @@ export function makeProvider(): { provider: BlockfrostProvider | KoiosProvider; 
     return { provider: new BlockfrostProvider(env.VITE_BLOCKFROST_PROJECT_ID), name: "Blockfrost" };
   }
   const host = network === "mainnet" ? "api" : network;
-  return env.VITE_KOIOS_TOKEN
-    ? { provider: new KoiosProvider(host, env.VITE_KOIOS_TOKEN), name: "Koios" }
-    // Mesh wants the network name; a full koios.rest URL returns empty results.
-    : { provider: new KoiosProvider(host), name: "Koios" };
+  // Mesh wants the network name (given a URL it sends "Bearer undefined").
+  const koios = env.VITE_KOIOS_TOKEN ? new KoiosProvider(host, env.VITE_KOIOS_TOKEN) : new KoiosProvider(host);
+  // Koios answers the browser's CORS preflight but leaves
+  // Access-Control-Allow-Origin off its data responses, so a page can't read
+  // them cross-site. Requests go to /koios on this site instead, which Vite
+  // (dev, preview) and Vercel (production) proxy to Koios for this network.
+  (koios as unknown as { _axiosInstance: { defaults: { baseURL: string } } })._axiosInstance.defaults.baseURL =
+    `${location.origin}/koios`;
+  return { provider: koios, name: "Koios" };
 }
 
 export const chain = makeProvider();

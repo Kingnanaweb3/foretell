@@ -22,6 +22,17 @@ const cleanAppUrl = () => {
   };
 };
 
+// Koios' data responses carry no CORS header, so the browser talks to /koios
+// here and this proxies it (vercel.json does the same in production).
+const koiosNet = process.env.VITE_NETWORK || "preprod";
+const koiosProxy = {
+  "/koios": {
+    target: `https://${koiosNet === "mainnet" ? "api" : koiosNet}.koios.rest`,
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/koios/, "/api/v1"),
+  },
+};
+
 export default defineConfig({
   plugins: [cleanAppUrl(), wasm(), nodePolyfills({ include: ["buffer", "process", "util", "stream", "events", "crypto"], globals: { Buffer: true, process: true, global: true } })],
   resolve: {
@@ -29,7 +40,8 @@ export default defineConfig({
     // one copy of each library, whichever folder imports it
     dedupe: ["@meshsdk/core", "@meshsdk/core-cst", "@meshsdk/wallet", "@meshsdk/transaction", "@contracts-library/meshjs", "vite-plugin-node-polyfills"],
   },
-  server: { fs: { allow: [resolve(__dirname, "..")] } },
+  server: { fs: { allow: [resolve(__dirname, "..")] }, proxy: koiosProxy },
+  preview: { proxy: koiosProxy },
   build: {
     // es2022 supports top-level await natively, which MeshJS's wasm needs
     target: "es2022",

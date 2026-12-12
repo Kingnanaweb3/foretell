@@ -5,5 +5,11 @@
   "buildCommand": "node off-chain/scripts/bundle-blueprint.mjs && cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "cleanUrls": true,
-  "trailingSlash": false
+  "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/koios/:path*",
+      "destination": "https://preprod.koios.rest/api/v1/:path*"
+    }
+  ]
 }
