@@ -7,6 +7,13 @@ import {
   type Connected,
 } from "./chain";
 import { countdown, phase, viewMarkets, type MarketView, type Phase, type SidePrice } from "./odds";
+import { avatar, iconTile } from "./icons";
+
+// An event is several yes/no markets, one per outcome, whose questions read
+// "<event> · <outcome>" (how Kalshi shows multi-outcome markets).
+const SEP = " · ";
+const split = (q: string): [string, string | null] => { const i = q.lastIndexOf(SEP); return i > 0 ? [q.slice(0, i), q.slice(i + SEP.length)] : [q, null]; };
+const evHref = (title: string) => `#/e/${encodeURIComponent(title)}`;
 
 // ── state ─────────────────────────────────────────────────────────────────
 type Tab = "all" | "open" | "closing" | "result" | "settled" | "refunding";
@@ -64,8 +71,8 @@ function tileStyle(id: string): string {
   const h = parseInt(id.slice(0, 6), 16) % 360;
   return `background:linear-gradient(150deg,hsl(${h} 85% 82%),hsl(${(h + 40) % 360} 70% 66%))`;
 }
-const tile = (m: MarketView, big = false) =>
-  `<span class="tile${big ? " big" : ""}" style="${tileStyle(m.marketId)}">${esc(m.datum.question.replace(/^Will (the )?/i, "").charAt(0).toUpperCase())}</span>`;
+const tile = (m: MarketView, big = false) => iconTile(`${m.datum.question} ${m.datum.rule}`, big ? "big" : "");
+void tileStyle;
 
 // ── list ──────────────────────────────────────────────────────────────────
 function sideRow(m: MarketView, side: Side, p: SidePrice, ph: Phase) {
@@ -77,7 +84,7 @@ function sideRow(m: MarketView, side: Side, p: SidePrice, ph: Phase) {
       <span class="label"><b>${side}</b><u><s class="${s}-bar" style="width:${chance ?? 0}%"></s></u></span>
       <span class="x">${p ? `${p.payout.toFixed(2)}x` : ""}</span>
       ${chance !== null
-        ? `<span class="pct" title="Put in ${chance}, collect 100 if ${side} wins (before the 1% fee)">${chance}%</span>`
+        ? `<span class="pct${p!.last ? " last" : ""}" title="${p!.last ? "Last deal's price; no open offer right now" : `Put in ${chance}, collect 100 if ${side} wins (before the 1% fee)`}">${chance}%</span>`
         : `<span class="pct none">Set price</span>`}
     </div>`;
   }
@@ -106,6 +113,57 @@ function cardHtml(m: MarketView) {
     <div class="foot"><span>${m.deals ? `${usd(m.matched)} locked in ${m.deals} deal${m.deals > 1 ? "s" : ""}` : "No deals yet"}</span>
       <span>${m.offered > 0n ? `${usd(m.offered)} waiting` : ""}</span></div>
   </a>`;
+}
+function eventRow(m: MarketView) {
+  const label = split(m.datum.question)[1] ?? m.datum.question, ph = phase(m.datum);
+  const tradeable = ph === "open" || ph === "closing", p = m.yes;
+  const chance = p ? Math.round(p.chance * 100) : null;
+  const st = m.datum.status;
+  const right = !tradeable
+    ? (st.kind === "Finalised" ? `<span class="pct ${st.outcome === "Yes" ? "won" : "lost"}">${st.outcome === "Yes" ? "Won" : "Lost"}</span>`
+      : st.kind === "Void" ? `<span class="pct refund">Refund</span>` : `<span class="pct ghost"></span>`)
+    : chance !== null ? `<span class="pct${p!.last ? " last" : ""}" title="${p!.last ? "Last deal's price" : "Best open offer"}">${chance}%</span>` : `<span class="pct none">Set price</span>`;
+  return `<a class="row ev" href="#/m/${m.marketId}">${avatar(label)}
+    <span class="label"><b>${esc(label)}</b><u><s class="yes-bar" style="width:${chance ?? 0}%"></s></u></span>
+    <span class="x">${p ? `${p.payout.toFixed(2)}x` : ""}</span>${right}</a>`;
+}
+function eventCard(title: string, ms: MarketView[], all = false) {
+  const sorted = [...ms].sort((a, b) => (b.yes?.chance ?? -1) - (a.yes?.chance ?? -1));
+  const first = sorted[0], ph = phase(first.datum);
+  const locked = ms.reduce((t, m) => t + m.matched, 0n), deals = ms.reduce((t, m) => t + m.deals, 0);
+  const shown = all ? sorted : sorted.slice(0, 4);
+  return `<div class="card event">
+    <a class="top" href="${evHref(title)}">${iconTile(`${title} ${first.datum.rule}`)}
+      <div style="min-width:0"><h3>${esc(title)}</h3>
+        <div class="sub"><span class="st ${ph}"><i></i>${PHASE_TAG[ph]}</span><span>${esc(PHASE_TEXT[ph](first))}</span></div></div></a>
+    <div class="rows">${shown.map(eventRow).join("")}</div>
+    <div class="foot"><span>${deals ? `${usd(locked)} locked in ${deals} deal${deals > 1 ? "s" : ""}` : "No deals yet"}</span>
+      <span>${sorted.length > shown.length ? `<a class="lnk" href="${evHref(title)}">+${sorted.length - shown.length} more</a>` : `${ms.length} outcome${ms.length > 1 ? "s" : ""}`}</span></div>
+  </div>`;
+}
+/** The list as cards: lone markets, and events with their outcomes grouped. */
+function cards(list: MarketView[]): string {
+  const out: string[] = [], seen = new Set<string>();
+  for (const m of list) {
+    const [title, outcome] = split(m.datum.question);
+    if (outcome === null) { out.push(cardHtml(m)); continue; }
+    if (seen.has(title)) continue;
+    seen.add(title);
+    out.push(eventCard(title, list.filter((x) => split(x.datum.question)[0] === title)));
+  }
+  return out.join("");
+}
+function eventView(title: string) {
+  const ms = (S.markets ?? []).filter((m) => split(m.datum.question)[0] === title);
+  if (!ms.length) return S.markets === null ? `<p class="empty">Reading the event…</p>` : `<p class="empty">Event not found. <a class="lnk" href="#/">Back to markets</a></p>`;
+  const d = ms[0].datum;
+  return `<a class="back" href="#/">← Markets</a>
+    <div class="m-head">${iconTile(`${title} ${d.rule}`, "big")}<div><h1 class="m-q">${esc(title)}</h1>
+      <div class="sub"><span class="muted">${ms.length} outcomes · trading closes ${esc(when(d.deadline))}</span></div></div></div>
+    <div class="m-grid"><div class="m-main">${eventCard(title, ms, true)}
+      <section class="panel"><h2>How it settles</h2><p>Each outcome is its own market. Back an outcome to win if it is the answer; the reporter settles every outcome from the same source.</p>
+        <p class="rule">${esc(d.rule.replace(/^Yes if the answer is "[^"]*", that is, /, "Yes for the outcome where "))}</p></section></div>
+      <aside class="m-side"><section class="panel"><h2>Bet on an outcome</h2><p>Tap an outcome to see its offers, take one, or set your own price.</p></section></aside></div>`;
 }
 function visible(): MarketView[] {
   if (!S.markets) return [];
@@ -136,7 +194,7 @@ function listView() {
     ${!deployment.deployed && !S.example ? `<div class="notice"><b>Not deployed to ${esc(network)} yet.</b></div>`
       : S.markets === null ? `<p class="empty">Reading markets from ${esc(network)} through ${esc(chain.name)}…</p>`
       : list.length === 0 ? `<p class="empty">${S.markets.length ? "No markets match." : `No markets on ${esc(network)} yet. <a class="lnk" href="#/new">Open the first one.</a>`}</p>`
-      : `<div class="grid">${list.map(cardHtml).join("")}</div>`}`;
+      : `<div class="grid">${cards(list)}</div>`}`;
 }
 
 // ── market page ───────────────────────────────────────────────────────────
@@ -209,10 +267,12 @@ function marketView(id: string) {
   }
 
   const p = price.usd !== null;
+  const [evTitle, outcome] = split(d.question);
   return `
-    <a class="back" href="#/">← Markets</a>
+    <a class="back" href="${outcome ? evHref(evTitle) : "#/"}">← ${outcome ? esc(evTitle) : "Markets"}</a>
     <div class="m-head">${tile(m, true)}<div>
-      <h1 class="m-q">${esc(d.question)}</h1>
+      ${outcome ? `<div class="eyebrow">${esc(evTitle)}</div>` : ""}
+      <h1 class="m-q">${esc(outcome ?? d.question)}</h1>
       <div class="sub"><span class="st ${ph}"><i></i>${PHASE_TAG[ph]}</span><span>${esc(PHASE_TEXT[ph](m))}</span></div></div></div>
     <div class="m-grid">
       <div class="m-main">
@@ -263,8 +323,10 @@ function newView() {
     <h1 class="page-h">Open a market</h1>
     <p class="lead">Say exactly what makes it Yes and where the answer comes from. You are the reporter; the judges settle any dispute.</p>
     <form id="new-form" class="form panel wide-form">
-      <label>Question<input name="q" maxlength="140" required placeholder="Will it snow in New York's Central Park on Christmas Day 2026?"></label>
-      <label>Yes if…<input name="cond" required placeholder="NOAA records at least 0.1 inch of snow in Central Park on 25 Dec 2026"></label>
+      <label>Question or event<input name="q" maxlength="120" required placeholder="Will it snow in New York's Central Park on Christmas Day 2026?"></label>
+      <label>Outcomes <span class="muted">(optional: 2 to 6, one per line, for an event like "Who wins…". Leave empty for Yes / No.)</span>
+        <textarea name="outs" rows="3" placeholder="Nvidia&#10;Microsoft&#10;Apple"></textarea></label>
+      <label>Yes if… <span class="muted">(for an event: how the winning outcome is decided)</span><input name="cond" required placeholder="NOAA records at least 0.1 inch of snow in Central Park on 25 Dec 2026"></label>
       <label>Named source<input name="src" required placeholder="NOAA daily climate report for Central Park (weather.gov/okx)"></label>
       <div class="two">
         <label>Trading closes<input name="dl" type="datetime-local" value="${localInput(now + 15 * 60000)}" required></label>
@@ -311,7 +373,8 @@ function dealsView() {
 // ── shell ─────────────────────────────────────────────────────────────────
 function render() {
   const w = S.me, r = route();
-  const page = r.startsWith("m/") ? marketView(r.slice(2)) : r === "new" ? newView() : r === "deals" ? dealsView() : listView();
+  const page = r.startsWith("m/") ? marketView(r.slice(2)) : r.startsWith("e/") ? eventView(decodeURIComponent(r.slice(2)))
+    : r === "new" ? newView() : r === "deals" ? dealsView() : listView();
   const focused = document.activeElement?.id === "q";
   const keep = captureForms();
   root.innerHTML = `
@@ -349,7 +412,7 @@ function captureForms() {
   const out: Record<string, Record<string, string>> = {};
   document.querySelectorAll<HTMLFormElement>("form[id]").forEach((f) => {
     out[f.id] = {};
-    f.querySelectorAll<HTMLInputElement>("input,select").forEach((el) => {
+    f.querySelectorAll<HTMLInputElement>("input,select,textarea").forEach((el) => {
       if (el.type === "radio") { if (el.checked) out[f.id][el.name] = el.value; } else out[f.id][el.name] = el.value;
     });
   });
@@ -359,7 +422,7 @@ function restoreForms(k: Record<string, Record<string, string>>) {
   for (const [id, vals] of Object.entries(k)) {
     const f = document.getElementById(id) as HTMLFormElement | null;
     if (!f) continue;
-    f.querySelectorAll<HTMLInputElement>("input,select").forEach((el) => {
+    f.querySelectorAll<HTMLInputElement>("input,select,textarea").forEach((el) => {
       if (!(el.name in vals)) return;
       if (el.type === "radio") el.checked = el.value === vals[el.name]; else el.value = vals[el.name];
     });
@@ -442,6 +505,22 @@ root.addEventListener("submit", (e) => {
     if (!S.me) { S.picking = true; return render(); }
     const me = S.me.keyHash;
     const committee = String(fd.get("judges")) === "me" || !keeperKeyHash ? [me] : [me, keeperKeyHash];
+    const outs = String(fd.get("outs") ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+    if (outs.length === 1 || outs.length > 6) { S.error = "List 2 to 6 outcomes, one per line, or leave it empty for Yes / No."; return render(); }
+    if (outs.length >= 2) {
+      // an event: one market per outcome, each its own transaction and signature
+      (async () => {
+        for (const [i, label] of outs.entries()) {
+          await act(`Open outcome ${i + 1} of ${outs.length}: ${label}`, async (c) => (await c.createMarket(deployment.settings!, {
+            question: `${q} · ${label}`, rule: `Yes if the answer is "${label}", that is, ${cond}, otherwise No. Source: ${src}.`,
+            deadline: dl, resolveBy: rb, resolver: me, committee, quorum: 1, bond,
+          })).built);
+          if (S.error) return;
+        }
+        location.hash = evHref(q);
+      })();
+      return;
+    }
     let created = "";
     act("Open market", async (c) => {
       const r = await c.createMarket(deployment.settings!, {

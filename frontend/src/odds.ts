@@ -6,7 +6,7 @@
 // OTHER side is a price: chance = takerStake / pot, payout = pot / takerStake.
 import type { MarketDatum, OfferDatum, PositionDatum, Side } from "@foretell/foretell";
 
-export type SidePrice = { chance: number; payout: number; offers: number } | null;
+export type SidePrice = { chance: number; payout: number; offers: number; last?: boolean } | null;
 export type MarketView = {
   marketId: string;
   datum: MarketDatum;
@@ -31,6 +31,13 @@ function bestFor(side: Side, offers: OfferDatum[], now: number): SidePrice {
   return { chance: Number(best.takerStake) / pot, payout: pot / Number(best.takerStake), offers: usable.length };
 }
 
+function lastDeal(side: Side, deals: PositionDatum[]): SidePrice {
+  const d = deals[deals.length - 1];
+  if (!d) return null;
+  const pot = Number(d.yesStake + d.noStake), stake = Number(side === "Yes" ? d.yesStake : d.noStake);
+  return { chance: stake / pot, payout: pot / stake, offers: 0, last: true };
+}
+
 export function viewMarkets(
   markets: { marketId: string; datum: MarketDatum }[],
   offers: OfferDatum[],
@@ -43,8 +50,9 @@ export function viewMarkets(
     const takeable = datum.status.kind === "Open" && now < datum.deadline;
     return {
       marketId, datum,
-      yes: takeable ? bestFor("Yes", mine, now) : null,
-      no: takeable ? bestFor("No", mine, now) : null,
+      // an open offer is the price; with none, the last deal's price (like a last trade)
+      yes: takeable ? bestFor("Yes", mine, now) ?? lastDeal("Yes", deals) : null,
+      no: takeable ? bestFor("No", mine, now) ?? lastDeal("No", deals) : null,
       matched: deals.reduce((s, p) => s + p.yesStake + p.noStake, 0n),
       onYes: deals.reduce((s, p) => s + p.yesStake, 0n),
       onNo: deals.reduce((s, p) => s + p.noStake, 0n),

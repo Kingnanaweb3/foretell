@@ -174,12 +174,8 @@ async function main() {
       [["A", "Yes", 60, 40], ["B", "No", 30, 45]], false],
     ["nyc-white-xmas", { question: "Will it snow in New York's Central Park on Christmas Day 2026?", rule: "Yes if the NOAA daily climate report for Central Park records at least 0.1 inch of snowfall on 25 Dec 2026, otherwise No.", deadline: at("2026-12-24T00:00:00Z"), resolveBy: at("2027-01-05T00:00:00Z") },
       [["B", "Yes", 20, 80], ["A", "No", 75, 25]], true],
-    ["mariah-no1", { question: "Will \"All I Want for Christmas Is You\" be No. 1 on the Billboard Hot 100 dated 27 December 2026?", rule: "Yes if billboard.com shows Mariah Carey's \"All I Want for Christmas Is You\" at No. 1 on the Hot 100 chart dated 27 Dec 2026, otherwise No.", deadline: at("2026-12-21T00:00:00Z"), resolveBy: at("2027-01-05T00:00:00Z") },
-      [["A", "Yes", 70, 30], ["B", "No", 25, 40]], false],
     ["sp500-2026-up", { question: "Will the S&P 500 finish 2026 higher than it started?", rule: "Yes if the S&P 500 official close on 31 Dec 2026 is above its close on 31 Dec 2025, as published by S&P Dow Jones Indices, otherwise No.", deadline: at("2026-12-30T00:00:00Z"), resolveBy: at("2027-01-10T00:00:00Z") },
       [["A", "Yes", 80, 40], ["B", "No", 30, 30]], false],
-    ["xmas-boxoffice", { question: "Will a Disney film top the US box office over Christmas weekend 2026?", rule: "Yes if the No. 1 film at the US domestic box office for the weekend of 25 to 27 Dec 2026 on boxofficemojo.com is distributed by Walt Disney Studios, otherwise No.", deadline: at("2026-12-24T00:00:00Z"), resolveBy: at("2027-01-08T00:00:00Z") },
-      [["B", "Yes", 40, 40], ["A", "No", 50, 35]], false],
   ];
   await pay("fund-demo-wallet-2", addrB, 600); // B spent its first 1000 on offers and deals
   for (const [key, t, book, takeFirst] of us) {
@@ -188,6 +184,37 @@ async function main() {
       const [c, who] = maker === "A" ? [cA, addrA] : [cB, addrB];
       const tx = await offer(`${key}-${i}`, c, who, id, side, mine, theirs, t.deadline);
       if (i === 0 && takeFirst) await (maker === "A" ? take(key, cB, addrB, id, tx) : take(key, cA, addrA, id, tx));
+    }
+  }
+
+  // 3c. Events: one market per outcome, shown together like Kalshi's
+  //     multi-outcome markets. The question reads "<event> · <outcome>"; the
+  //     app groups markets on the part before " · ". Each outcome gets a real
+  //     price (B offers No, so anyone can back Yes at that chance) and the
+  //     favourite gets a deal.
+  await pay("fund-demo-wallet-3", addrB, 900);
+  const events: { key: string; title: string; how: string; src: string; deadline: number; resolveBy: number; outcomes: [string, number][] }[] = [
+    { key: "mvc", title: "Most valuable company at the end of 2026", how: "it is ranked first by market capitalisation at the close on 31 Dec 2026", src: "companiesmarketcap.com",
+      deadline: at("2026-12-30T00:00:00Z"), resolveBy: at("2027-01-10T00:00:00Z"), outcomes: [["Nvidia", 0.55], ["Microsoft", 0.2], ["Apple", 0.15], ["Alphabet", 0.1]] },
+    { key: "hot100", title: "No. 1 on the Billboard Hot 100 dated 27 December 2026", how: "it is No. 1 on the Hot 100 chart dated 27 Dec 2026", src: "billboard.com",
+      deadline: at("2026-12-21T00:00:00Z"), resolveBy: at("2027-01-05T00:00:00Z"),
+      outcomes: [["All I Want for Christmas Is You", 0.65], ["Rockin' Around the Christmas Tree", 0.2], ["Jingle Bell Rock", 0.08], ["Any other song", 0.07]] },
+    { key: "btc-close", title: "Bitcoin's closing price on 31 December 2026", how: "the CoinGecko daily close for BTC/USD on 31 Dec 2026 (UTC) falls in this range", src: "coingecko.com",
+      deadline: at("2026-12-30T00:00:00Z"), resolveBy: at("2027-01-07T00:00:00Z"), outcomes: [["Above $150,000", 0.15], ["$100,000 to $150,000", 0.45], ["Below $100,000", 0.4]] },
+    { key: "boxoffice", title: "Top film at the US box office, Christmas weekend 2026", how: "the studio distributes the No. 1 film at the US domestic box office for 25 to 27 Dec 2026", src: "boxofficemojo.com",
+      deadline: at("2026-12-24T00:00:00Z"), resolveBy: at("2027-01-08T00:00:00Z"), outcomes: [["Disney", 0.45], ["Universal", 0.2], ["Warner Bros.", 0.15], ["Any other studio", 0.2]] },
+  ];
+  for (const e of events) {
+    for (const [i, [label, chance]] of e.outcomes.entries()) {
+      const key = `${e.key}:${i}`;
+      const id = await open(key, {
+        question: `${e.title} · ${label}`,
+        rule: `Yes if the answer is "${label}", that is, ${e.how}, otherwise No. Source: ${e.src}.`,
+        deadline: e.deadline, resolveBy: e.resolveBy,
+      });
+      const pot = 50, yes = Math.max(2, Math.round(pot * chance)), no = Math.max(2, pot - yes);
+      const tx = await offer(`${key}`, cB, addrB, id, "No", no, yes, e.deadline);
+      if (i === 0) await take(key, cA, addrA, id, tx);
     }
   }
 

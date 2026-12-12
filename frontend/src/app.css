@@ -155,6 +155,8 @@ a.card{color:inherit}
 .two .btn{justify-content:center}
 .form{display:flex;flex-direction:column;gap:14px}
 .form label,.seg label{display:flex;flex-direction:column;gap:7px;font-size:13px;color:#A3A4AA;font-weight:500}
+.form textarea{padding:12px 14px;border-radius:12px;font:inherit;font-size:16px;color:var(--ink);background:#0F1013;box-shadow:inset 0 0 0 1px var(--line2);border:0;outline:none;resize:vertical}
+.form label .muted{font-weight:400}
 .form input,.form select,.seg select{height:48px;padding:0 14px;border-radius:12px;font-size:16px;color:var(--ink);background:#0F1013;box-shadow:inset 0 0 0 1px var(--line2);outline:none}
 .form input:focus,.form select:focus{box-shadow:inset 0 0 0 1.5px #55645A}
 .form select option{background:#1A1B20}
@@ -239,3 +241,47 @@ a.card{color:inherit}
   .tabbar .on,.tabbar .lit{color:var(--ink)}
   .tabbar .on svg{stroke:var(--lime)}
 }
+
+/* ── category icons, outcome avatars, event cards ── */
+.tile.ico{background:radial-gradient(circle at 30% 25%,hsl(var(--h) 90% 86%),hsl(var(--h) 75% 64%) 60%,hsl(var(--h) 60% 46%));color:hsl(var(--h) 60% 14%)}
+.tile.ico svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:13.5px;font-weight:700;letter-spacing:-.02em;
+  color:hsl(var(--h) 55% 14%);background:radial-gradient(circle at 32% 26%,hsl(var(--h) 85% 88%),hsl(var(--h) 65% 66%) 65%);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.card.event{cursor:default}
+.card.event .top{color:inherit}
+.row.ev{color:inherit;border-radius:12px;margin:0 -8px;padding:0 8px;transition:background .15s}
+.row.ev:hover{background:rgba(255,255,255,.035)}
+.row.ev .label b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eyebrow{font-family:var(--m);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8E8F96;margin-bottom:6px}
+@media(max-width:720px){.av{width:34px;height:34px;font-size:12px}}
+
+/* ── type: the Glide scale (Geist; medium weights, tight headings, mono labels) ── */
+body{font-size:15px;line-height:1.42}
+.logo b{font-weight:600}
+.nav a{font-size:13px;font-weight:500;letter-spacing:.1em}
+.tabs button{font-size:15.5px;font-weight:500}
+.head h1,.page-h{font-size:34px;font-weight:500;letter-spacing:-.035em;line-height:1}
+.m-q{font-size:clamp(26px,2.4vw,34px);font-weight:500;letter-spacing:-.035em;line-height:1.1}
+.top h3{font-size:16.5px;font-weight:550;letter-spacing:-.01em;line-height:1.3}
+.sub{font-size:13px}
+.st{font-size:11px;letter-spacing:.06em}
+.label b{font-size:16px;font-weight:450;letter-spacing:0}
+.pct{font-size:17px;font-weight:500}
+.pct,.x,.foot,.facts dd,.o-text b,.deal,.calc,.btn{font-variant-numeric:tabular-nums}
+.x{font-size:12.5px}
+.foot{font-size:13px}
+.btn{font-size:15px;font-weight:500}
+.panel h2{font-size:20px;font-weight:500;letter-spacing:-.03em}
+.panel p,.lead{font-size:15px}
+.rule{font-size:16px!important;line-height:1.5}
+.o-text b{font-size:16px;font-weight:500}
+.facts dt,.eyebrow,.count{font-size:11px;font-weight:500;letter-spacing:.06em}
+.form label,.seg label{font-size:12.5px}
+.fineprint{font-size:12px}
+@media(max-width:720px){
+  .head h1,.page-h{font-size:30px}
+  .top h3{font-size:16px}
+  .label b{font-size:15.5px}
+  .pct{font-size:16px}
+}
+.pct.last{color:#C9D9A8;box-shadow:inset 0 0 0 1.5px #2F3A20;background:none}
