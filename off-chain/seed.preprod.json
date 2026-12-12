@@ -43,7 +43,9 @@
     "refund:demo-settle": "14dca59119f9c49f3d3112242397a8dc7bab23604e52fdd3e3c64210f3a79d76",
     "create:demo-settle-2": "c715412ce566e5d2d71b86a43378ef608553035a84a5110dad8fedb4f0f6c5c9",
     "offer:demo-settle-2-A": "fc69696de89f45b2916af8f38d2eafb48edf4be5dd4b86d4564b2a7dad2ef3b5",
-    "take:demo-settle-2": "8bde2b6c1a82630e48381b919f5ae930b3832d3e4a953a193bff8f6938c70f5b"
+    "take:demo-settle-2": "8bde2b6c1a82630e48381b919f5ae930b3832d3e4a953a193bff8f6938c70f5b",
+    "propose:demo-settle-2": "e58b9ccb8fa33964c4df88bbb68783e91621fff152467399acf61fd72c21a48b",
+    "claim:demo-settle-2": "b58d029154ac4b667d8300c5c7cf52a08234bcf8b5a741d4e78cc4eeefabd794"
   },
   "markets": {
     "demo-settle": "4c9d7ea747ee9f82a1749ba3a08153a7d446ecf480572ff1898da70f2a7f4777",

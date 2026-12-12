@@ -50,6 +50,12 @@ deploy-preprod:
     cd off-chain && CARDANO_NETWORK=preprod KOIOS_URL=https://preprod.koios.rest/api/v1 npx tsx src/deploy.ts wallet
     cd off-chain && CARDANO_NETWORK=preprod KOIOS_URL=https://preprod.koios.rest/api/v1 npx tsx src/deploy.ts preprod
 
+# Opens real markets on preprod, posts offers, takes deals between two wallets,
+# and runs both settlement paths (keeper confirm + claim; keeper void +
+# refund). Resumable: progress and every tx hash go to off-chain/seed.preprod.json.
+seed-preprod:
+    cd off-chain && CARDANO_NETWORK=preprod KOIOS_URL=https://preprod.koios.rest/api/v1 npx tsx src/seed.ts
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'

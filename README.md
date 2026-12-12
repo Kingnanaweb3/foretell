@@ -4,7 +4,7 @@
 
 Built for the Cardano DevX Hackathon (Always True x IOG), December 2026. Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, scaffolded with `cardano-init`, gated by IOG's contracts-library Settings.
 
-- Landing page and app: `TODO(after deploy): link` (or run it locally with one command, below)
+- Landing page and app: https://foretell-liart.vercel.app (app at [/app](https://foretell-liart.vercel.app/app)), or run it locally with one command, below
 - Pitch: `TODO: PDF or call recording link`
 
 **Team:** Kinnah Joshua Nana ([Kingnanaweb3](https://github.com/Kingnanaweb3)), solo entry.
@@ -157,8 +157,21 @@ Deployed on 11 December 2026 with `just deploy-preprod`, which writes every valu
 | Position script hash | `2b49ccfb80e8c899abf7f571852430d59b574e17f53775451a3b6d65` |
 | Position script address | [`addr_test1wq45nn8msr5v3xdt7l6hrpfyxr2ek46wzl6nwa29rgak6egzhnt8n`](https://preprod.cardanoscan.io/address/addr_test1wq45nn8msr5v3xdt7l6hrpfyxr2ek46wzl6nwa29rgak6egzhnt8n) |
 | Treasury key hash and fee | `dd580daed77ddbc49d97016df1a70bb3a19a57af48e95ea81a3f4a67`, fee_bps = 100 (1% of the pot, on winning claims only) |
-| Example market id | `TODO: after the first market is created from the app` |
-| Example transactions | Settings launch [`dde2b2f3…e97d`](https://preprod.cardanoscan.io/transaction/dde2b2f37c1f54aa026445fe9b7db8bfd1b1851ecff3a39bb8332f9f33b2e97d); create, take, propose, confirm, claim, expire and refund `TODO: after the demo run` |
+| Example market id | `fcf72ef25ce8445a3a533c957b9be05ed37742040cd827156c66905f0b25d4ef` (settled demo) |
+| Live markets | 12 on preprod, opened by `just seed-preprod`; every hash is in [`off-chain/seed.preprod.json`](off-chain/seed.preprod.json) |
+
+**Example transactions (both settlement paths, run end to end on preprod on 11 and 12 December 2026):**
+
+| Step | Settled market (Yes won) | Voided market (reporter silent) |
+| --- | --- | --- |
+| Create the market | [`c715412ce5…`](https://preprod.cardanoscan.io/transaction/c715412ce566e5d2d71b86a43378ef608553035a84a5110dad8fedb4f0f6c5c9) | [`ed18ab3743…`](https://preprod.cardanoscan.io/transaction/ed18ab37436a06413b70f592d14e24701b4d25e5996d664d30b2c684f53d9597) |
+| Post an offer (30 ₳ Yes against 70 ₳ No) | [`fc69696de8…`](https://preprod.cardanoscan.io/transaction/fc69696de89f45b2916af8f38d2eafb48edf4be5dd4b86d4564b2a7dad2ef3b5) | [`81efbd3b51…`](https://preprod.cardanoscan.io/transaction/81efbd3b5186c92a677977cadaaf041aa20f15c9494913c826b35578859c08a4) |
+| A second wallet takes it | [`8bde2b6c1a…`](https://preprod.cardanoscan.io/transaction/8bde2b6c1a82630e48381b919f5ae930b3832d3e4a953a193bff8f6938c70f5b) | [`175e9f408b…`](https://preprod.cardanoscan.io/transaction/175e9f408bc3de69f32d7ba782df0f58228be03bf26559e9618490483fe19b4a) |
+| Reporter proposes Yes, posting the bond | [`e58b9ccb8f…`](https://preprod.cardanoscan.io/transaction/e58b9ccb8fa33964c4df88bbb68783e91621fff152467399acf61fd72c21a48b) | (nobody reports) |
+| Keeper on Railway confirms / voids, unattended | [`f136c1fd39…`](https://preprod.cardanoscan.io/transaction/f136c1fd39555c7e80b6a6690f5325175c2a307aed15694b85f30a9e652691db) | [`21553ffda9…`](https://preprod.cardanoscan.io/transaction/21553ffda9ed897874290ada70793b4a1ee6fc0f0adb92db1888d3c7a3e4d5e1) |
+| Winner claims, 1% fee to the treasury / both refunded, no fee | [`b58d029154…`](https://preprod.cardanoscan.io/transaction/b58d029154ac4b667d8300c5c7cf52a08234bcf8b5a741d4e78cc4eeefabd794) | [`50b00c44d3…`](https://preprod.cardanoscan.io/transaction/50b00c44d3fca4b4e2fefb09608812589e669294be08cd12eeee8f04073eaf1e) |
+
+The keeper ([`off-chain/src/keeper.ts`](off-chain/src/keeper.ts)) runs on Railway and does the two permissionless steps people forget: it confirms an unchallenged result as soon as the challenge window closes, and voids a market still open after its settle-by date. Its live status: https://keeper-production-78536c40.up.railway.app/status
 
 To deploy your own copy: `just deploy-preprod`. It makes a throwaway deploy wallet in `off-chain/.env.local` (gitignored, never printed), shows its address to fund with about 20 tADA, then launches Settings and records the addresses.
 
