@@ -1,6 +1,6 @@
 // Everything the app knows about the chain: which network, which provider,
 // which deployment, and the connected wallet. Screens import from here only.
-import { BlockfrostProvider, BrowserWallet, KoiosProvider } from "@meshsdk/core";
+import { BlockfrostProvider, BrowserWallet, KoiosProvider, deserializeAddress } from "@meshsdk/core";
 import { ForetellContract } from "@foretell/foretell";
 import type { SettingsRef } from "@foretell/contract";
 import deploymentFile from "../../deployments/preprod.json";
@@ -13,6 +13,9 @@ export type Deployment = {
   settings: SettingsRef | null;
   treasury: string | null;
   feeBps: number;
+  keeper?: { address: string; status: string };
+  /** Markets this app does not list. They stay on chain; anyone can still read them. */
+  hiddenMarkets?: string[];
 };
 
 const env = import.meta.env;
@@ -53,7 +56,7 @@ export function contractFor(wallet?: BrowserWallet): ForetellContract | null {
 }
 
 // ── wallet ────────────────────────────────────────────────────────────────
-export type Connected = { wallet: BrowserWallet; id: string; name: string; icon: string; address: string; lovelace: bigint };
+export type Connected = { wallet: BrowserWallet; id: string; name: string; icon: string; address: string; keyHash: string; lovelace: bigint };
 
 export const installedWallets = () => BrowserWallet.getInstalledWallets();
 
@@ -69,7 +72,7 @@ export async function connect(id: string): Promise<Connected> {
   const address = await wallet.getChangeAddress();
   const lovelace = BigInt(await wallet.getLovelace());
   try { localStorage.setItem("foretell.wallet", id); } catch { /* private mode */ }
-  return { wallet, id, name: info?.name ?? id, icon: info?.icon ?? "", address, lovelace };
+  return { wallet, id, name: info?.name ?? id, icon: info?.icon ?? "", address, keyHash: keyHashOf(address), lovelace };
 }
 
 export function lastWallet(): string | null {
@@ -88,3 +91,41 @@ export const ada = (lovelace: bigint) => {
 export const shortAddr = (a: string) => `${a.slice(0, 12)}…${a.slice(-6)}`;
 export const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export const keyHashOf = (address: string) => deserializeAddress(address).pubKeyHash;
+export const keeperKeyHash = deployment.keeper ? keyHashOf(deployment.keeper.address) : null;
+
+/** Waits until a submitted transaction is on chain (Koios can lag a block or two). */
+export async function waitTx(txHash: string, timeoutMs = 240_000): Promise<void> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    try { if ((await chain.provider.fetchUTxOs(txHash)).length > 0) return; } catch { /* not indexed yet */ }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  throw new Error("The transaction was sent but has not shown up yet. Refresh in a minute.");
+}
+export const explorerTx = (h: string) => `https://${network === "mainnet" ? "" : network + "."}cardanoscan.io/transaction/${h}`;
+
+// ── dollars ───────────────────────────────────────────────────────────────
+// Stakes settle in ADA. Amounts are shown in US dollars at the live ADA price
+// (CoinGecko, proxied at /price like /koios), with the exact ADA alongside.
+export const price = { usd: null as number | null };
+export async function loadPrice(): Promise<void> {
+  try {
+    const r = await fetch(`${location.origin}/price`);
+    const j = (await r.json()) as { cardano?: { usd?: number } };
+    if (j.cardano?.usd && j.cardano.usd > 0) price.usd = j.cardano.usd;
+  } catch { /* keep ADA only */ }
+}
+export function usd(lovelace: bigint): string {
+  if (price.usd === null) return ada(lovelace);
+  const v = (Number(lovelace) / 1e6) * price.usd;
+  return v >= 100 ? `$${Math.round(v).toLocaleString("en-US")}` : `$${v.toFixed(2)}`;
+}
+/** Dollars typed by the user, as lovelace at the live price (or ADA when no price). */
+export function toLovelace(amount: number): bigint {
+  if (!(amount > 0)) return 0n;
+  const adaAmount = price.usd === null ? amount : amount / price.usd;
+  return BigInt(Math.round(adaAmount * 1e6));
+}
+export const money = (lovelace: bigint) => price.usd === null ? ada(lovelace) : `${usd(lovelace)} <small>${ada(lovelace)}</small>`;

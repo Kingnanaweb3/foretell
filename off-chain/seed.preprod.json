@@ -45,7 +45,14 @@
     "offer:demo-settle-2-A": "fc69696de89f45b2916af8f38d2eafb48edf4be5dd4b86d4564b2a7dad2ef3b5",
     "take:demo-settle-2": "8bde2b6c1a82630e48381b919f5ae930b3832d3e4a953a193bff8f6938c70f5b",
     "propose:demo-settle-2": "e58b9ccb8fa33964c4df88bbb68783e91621fff152467399acf61fd72c21a48b",
-    "claim:demo-settle-2": "b58d029154ac4b667d8300c5c7cf52a08234bcf8b5a741d4e78cc4eeefabd794"
+    "claim:demo-settle-2": "b58d029154ac4b667d8300c5c7cf52a08234bcf8b5a741d4e78cc4eeefabd794",
+    "create:nvda-largest": "ec433867f90250ecf04c3c801aab6b4e58adcdf33684ca28fd539d5f32cad8e4",
+    "offer:nvda-largest-0": "cab807726734b3cecb9ac5b3d6d1dd6580fd0fe2351597dc5aedf7aeaa4b0a44",
+    "take:nvda-largest": "811ab0331429ec649220ddb5a34533e3c04436dac1675909d49419b63a0fc872",
+    "offer:nvda-largest-1": "eba04612888e8212c4458096ffe641510cb7f9831982bd1c2ca488c376413c72",
+    "create:jensen-ces": "eaf7aa70e02627235de7853e1edd86d7bcf5c0800a11f4fd3f7b3c0a806780a3",
+    "offer:jensen-ces-0": "1bd221be6d442a6d689498c2f8ad983810b8bfb34ea02554ceac577b9e8214cd",
+    "fund-demo-wallet-2": "29fc23a6d409312fcdc4cabf78851aea6863ab86371f240d3349c6cd9fb39c77"
   },
   "markets": {
     "demo-settle": "4c9d7ea747ee9f82a1749ba3a08153a7d446ecf480572ff1898da70f2a7f4777",
@@ -59,6 +66,8 @@
     "ng-inflation": "599b016bede2d95d7af54ca5bdd9a3e152e74c4cf13e0557218557146a16d974",
     "cardano-treasury": "47d4df15a3bd118bff5cef3c6d569adaa5cb256f99607d58ab54a635ffd584f2",
     "afcon-eagles": "43c64a60f42af06608ccbb3d2e2938cc2bd2b1804ded843b33aba81c993cff6a",
-    "demo-settle-2": "fcf72ef25ce8445a3a533c957b9be05ed37742040cd827156c66905f0b25d4ef"
+    "demo-settle-2": "fcf72ef25ce8445a3a533c957b9be05ed37742040cd827156c66905f0b25d4ef",
+    "nvda-largest": "172daf17fa6f19691fc562ede81a2ee42f142bc10025a948536b5981cb4ff2cc",
+    "jensen-ces": "7fd7502a80b4346ab9572defb9a5d5b13528b950465e63f30ec3fa068119634b"
   }
 }

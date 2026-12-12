@@ -26,5 +26,14 @@
   },
   "txs": {
     "settingsLaunch": "dde2b2f37c1f54aa026445fe9b7db8bfd1b1851ecff3a39bb8332f9f33b2e97d"
-  }
+  },
+  "keeper": {
+    "address": "addr_test1qzggrcarfsdfrse6dqu589qujnvj84el5vne9vqf42emj7vzes2dcwsesa358sdzgru0zk2fttax6cwktqgm3gzxfytqqjg6qu",
+    "status": "https://keeper-production-78536c40.up.railway.app/status"
+  },
+  "hiddenMarkets": [
+    "1cd2a224e01890e9e1b0e515e08b68e3f7028373c1561a960a9fe67818d98016",
+    "599b016bede2d95d7af54ca5bdd9a3e152e74c4cf13e0557218557146a16d974",
+    "43c64a60f42af06608ccbb3d2e2938cc2bd2b1804ded843b33aba81c993cff6a"
+  ]
 }

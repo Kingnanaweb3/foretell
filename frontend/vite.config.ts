@@ -31,6 +31,12 @@ const koiosProxy = {
     changeOrigin: true,
     rewrite: (p: string) => p.replace(/^\/koios/, "/api/v1"),
   },
+  // live ADA price for dollar amounts (vercel.json proxies it in production)
+  "/price": {
+    target: "https://api.coingecko.com",
+    changeOrigin: true,
+    rewrite: () => "/api/v3/simple/price?ids=cardano&vs_currencies=usd",
+  },
 };
 
 export default defineConfig({

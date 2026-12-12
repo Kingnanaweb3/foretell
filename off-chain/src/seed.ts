@@ -165,6 +165,32 @@ async function main() {
     }
   }
 
+  // 3b. US markets (the app lists these instead of the three Nigeria ones,
+  //     which stay on chain but are hidden in deployments/preprod.json).
+  const us: [string, Omit<MarketTerms, keyof typeof base>, [string, Side, number, number][], boolean][] = [
+    ["nvda-largest", { question: "Will Nvidia be the world's most valuable company at the end of 2026?", rule: "Yes if companiesmarketcap.com ranks Nvidia first by market capitalisation at the close on 31 Dec 2026, otherwise No.", deadline: at("2026-12-30T00:00:00Z"), resolveBy: at("2027-01-10T00:00:00Z") },
+      [["A", "Yes", 90, 30], ["B", "No", 20, 50]], true],
+    ["jensen-ces", { question: "Will Jensen Huang give a keynote at CES 2027?", rule: "Yes if the official CES 2027 programme on ces.tech lists a keynote delivered by Jensen Huang, otherwise No.", deadline: at("2027-01-04T00:00:00Z"), resolveBy: at("2027-01-20T00:00:00Z") },
+      [["A", "Yes", 60, 40], ["B", "No", 30, 45]], false],
+    ["nyc-white-xmas", { question: "Will it snow in New York's Central Park on Christmas Day 2026?", rule: "Yes if the NOAA daily climate report for Central Park records at least 0.1 inch of snowfall on 25 Dec 2026, otherwise No.", deadline: at("2026-12-24T00:00:00Z"), resolveBy: at("2027-01-05T00:00:00Z") },
+      [["B", "Yes", 20, 80], ["A", "No", 75, 25]], true],
+    ["mariah-no1", { question: "Will \"All I Want for Christmas Is You\" be No. 1 on the Billboard Hot 100 dated 27 December 2026?", rule: "Yes if billboard.com shows Mariah Carey's \"All I Want for Christmas Is You\" at No. 1 on the Hot 100 chart dated 27 Dec 2026, otherwise No.", deadline: at("2026-12-21T00:00:00Z"), resolveBy: at("2027-01-05T00:00:00Z") },
+      [["A", "Yes", 70, 30], ["B", "No", 25, 40]], false],
+    ["sp500-2026-up", { question: "Will the S&P 500 finish 2026 higher than it started?", rule: "Yes if the S&P 500 official close on 31 Dec 2026 is above its close on 31 Dec 2025, as published by S&P Dow Jones Indices, otherwise No.", deadline: at("2026-12-30T00:00:00Z"), resolveBy: at("2027-01-10T00:00:00Z") },
+      [["A", "Yes", 80, 40], ["B", "No", 30, 30]], false],
+    ["xmas-boxoffice", { question: "Will a Disney film top the US box office over Christmas weekend 2026?", rule: "Yes if the No. 1 film at the US domestic box office for the weekend of 25 to 27 Dec 2026 on boxofficemojo.com is distributed by Walt Disney Studios, otherwise No.", deadline: at("2026-12-24T00:00:00Z"), resolveBy: at("2027-01-08T00:00:00Z") },
+      [["B", "Yes", 40, 40], ["A", "No", 50, 35]], false],
+  ];
+  await pay("fund-demo-wallet-2", addrB, 600); // B spent its first 1000 on offers and deals
+  for (const [key, t, book, takeFirst] of us) {
+    const id = await open(key, t);
+    for (const [i, [maker, side, mine, theirs]] of book.entries()) {
+      const [c, who] = maker === "A" ? [cA, addrA] : [cB, addrB];
+      const tx = await offer(`${key}-${i}`, c, who, id, side, mine, theirs, t.deadline);
+      if (i === 0 && takeFirst) await (maker === "A" ? take(key, cB, addrB, id, tx) : take(key, cA, addrA, id, tx));
+    }
+  }
+
   // 4. Refunds. A voided market returns every stake in full, with no fee.
   //    Anyone may submit the refund; it must pay both sides exactly.
   for (const key of ["demo-void", "demo-settle"]) {

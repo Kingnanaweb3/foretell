@@ -71,6 +71,7 @@ async function preprod(): Promise<void> {
   const s = c.scripts;
   const previous = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf-8")) : {};
   const record = {
+    ...previous, // keeps hand-kept fields such as keeper and hiddenMarkets
     network: "preprod",
     deployed: true,
     deployedAt: previous.deployedAt ?? new Date().toISOString(),
