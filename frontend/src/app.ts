@@ -153,17 +153,32 @@ function cards(list: MarketView[]): string {
   }
   return out.join("");
 }
+function outcomeLine(m: MarketView) {
+  const label = split(m.datum.question)[1] ?? m.datum.question, ph = phase(m.datum), st = m.datum.status;
+  const tradeable = ph === "open" || ph === "closing";
+  const chance = m.yes ? Math.round(m.yes.chance * 100) : null;
+  const btn = (side: Side, p: SidePrice) => `<a class="ob ${side.toLowerCase()}" href="#/m/${m.marketId}" title="${p ? (p.last ? "Last deal's price" : "Best open offer") : "No offer yet: set your own price"}">${side}${p ? ` ${Math.round(p.chance * 100)}¢` : ""}</a>`;
+  const end = tradeable ? `${btn("Yes", m.yes)}${btn("No", m.no)}`
+    : st.kind === "Finalised" ? `<span class="pct ${st.outcome === "Yes" ? "won" : "lost"}">${st.outcome === "Yes" ? "Won" : "Lost"}</span>`
+    : st.kind === "Void" ? `<span class="pct refund">Refund</span>` : `<span class="muted">Being settled</span>`;
+  return `<div class="oline">${avatar(label)}<a class="on" href="#/m/${m.marketId}"><b>${esc(label)}</b>
+      <span class="muted">${m.deals ? `${usd(m.matched)} locked` : "No deals yet"}${m.offered > 0n ? ` · ${usd(m.offered)} waiting` : ""}</span></a>
+    <span class="oc">${chance !== null ? `${chance}%` : "–"}</span><span class="obs">${end}</span></div>`;
+}
 function eventView(title: string) {
   const ms = (S.markets ?? []).filter((m) => split(m.datum.question)[0] === title);
   if (!ms.length) return S.markets === null ? `<p class="empty">Reading the event…</p>` : `<p class="empty">Event not found. <a class="lnk" href="#/">Back to markets</a></p>`;
-  const d = ms[0].datum;
+  const d = ms[0].datum, ph = phase(d);
+  const sorted = [...ms].sort((a, b) => (b.yes?.chance ?? -1) - (a.yes?.chance ?? -1));
+  const locked = ms.reduce((t, m) => t + m.matched, 0n);
   return `<a class="back" href="#/">← Markets</a>
     <div class="m-head">${iconTile(`${title} ${d.rule}`, "big")}<div><h1 class="m-q">${esc(title)}</h1>
-      <div class="sub"><span class="muted">${ms.length} outcomes · trading closes ${esc(when(d.deadline))}</span></div></div></div>
-    <div class="m-grid"><div class="m-main">${eventCard(title, ms, true)}
+      <div class="sub"><span class="st ${ph}"><i></i>${PHASE_TAG[ph]}</span><span class="muted">${ms.length} outcome${ms.length > 1 ? "s" : ""} · ${usd(locked)} locked · trading closes ${esc(when(d.deadline))}</span></div></div></div>
+    <div class="m-grid"><div class="m-main">
+      <section class="panel otable"><div class="ohead"><span>Outcome</span><span>Chance</span><span></span></div>${sorted.map(outcomeLine).join("")}</section>
       <section class="panel"><h2>How it settles</h2><p>Each outcome is its own market. Back an outcome to win if it is the answer; the reporter settles every outcome from the same source.</p>
         <p class="rule">${esc(d.rule.replace(/^Yes if the answer is "[^"]*", that is, /, "Yes for the outcome where "))}</p></section></div>
-      <aside class="m-side"><section class="panel"><h2>Bet on an outcome</h2><p>Tap an outcome to see its offers, take one, or set your own price.</p></section></aside></div>`;
+      <aside class="m-side"><section class="panel"><h2>Pick an outcome</h2><p>Yes backs that outcome. No backs every other answer. The price in cents is what you put in to collect $1 if you win, before the 1% fee.</p></section></aside></div>`;
 }
 function visible(): MarketView[] {
   if (!S.markets) return [];
