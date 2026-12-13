@@ -26,6 +26,15 @@ The app reads the chain through public Koios by default. To use your own key, co
 | `VITE_KOIOS_TOKEN` | Koios, with a free key from koios.rest for higher rate limits |
 | `VITE_BLOCKFROST_PROJECT_ID` | Blockfrost, a preprod project id from blockfrost.io (used instead of Koios when set) |
 
+What you can do in the app, all signed with your own wallet:
+
+- Browse markets. A question can be a plain Yes or No, or an event with 2 to 6 outcomes (each outcome is its own market, grouped by the question text before ` · `).
+- Take an open offer, or post your own price on either side, and cancel it while nobody has taken it.
+- Open a market: question, what makes it Yes, the named source, closing time, settle-by time, bond and judges.
+- Report, challenge, confirm, decide (judges), void after the settle-by time, then collect or refund.
+
+Amounts show in US dollars at the live ADA price (CoinGecko, through the site's `/price` route), with the ADA amount beside them. Stakes always settle in ADA; test ADA has no value.
+
 Either key is built into the page, so use a free testnet key. The app builds every transaction with the same code the devnet tests run (`off-chain/src/foretell.ts`) and the addresses in `deployments/preprod.json`.
 
 ## The problem
@@ -135,10 +144,10 @@ CARDANO_INIT_REQUIRE_DEVNET=1 just test
 
 | Check | Result |
 | --- | --- |
-| Aiken checks | 75 passing: 68 Foretell (market 34, offer 17, position 14, id encoding 3), 47 of them must-fail; 7 from the cardano-init gift card example. `TODO: confirm count from your last run` |
-| Off-chain + devnet | `just test`: 4 files, 11 tests passing, including the devnet e2e (commit 7d8e97b). `TODO: paste the final run summary` |
+| Aiken checks | 75 passing, 0 errors, 0 warnings (run on 13 Dec 2026): 68 Foretell (market 34, offer 17, position 14, id encoding 3), 47 of them must-fail; 7 from the cardano-init gift card example. |
+| Off-chain + devnet | `just test` on 13 Dec 2026: 9 off-chain unit tests pass; against a fresh Yaci devnet, the Foretell e2e (`off-chain/src/foretell.integration.test.ts`) passes in 78 s. |
 | Devnet e2e path | Two wallets: launch Settings, create market, post offer, take offer, propose, confirm, claim. Also checks two refusals: a maker taking their own offer, and a claim before the market is finalised. Fee of 1% reaches the treasury. |
-| Warnings | `TODO: aiken check warnings count` |
+| Warnings | 0 (`aiken check`, 13 Dec 2026) |
 
 ## Preprod deployment
 
