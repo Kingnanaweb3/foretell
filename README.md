@@ -5,7 +5,7 @@
 Built for the Cardano DevX Hackathon (Always True x IOG), December 2026. Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, scaffolded with `cardano-init`, gated by IOG's contracts-library Settings.
 
 - Landing page and app: https://foretell-liart.vercel.app (app at [/app](https://foretell-liart.vercel.app/app)), or run it locally with one command, below
-- Pitch: `TODO: PDF or call recording link`
+- Pitch deck (6 pages, PDF): https://foretell-liart.vercel.app/foretell-pitch-deck.pdf, also in this repo at [`frontend/public/foretell-pitch-deck.pdf`](frontend/public/foretell-pitch-deck.pdf)
 
 **Team:** Kinnah Joshua Nana ([Kingnanaweb3](https://github.com/Kingnanaweb3)), solo entry.
 
@@ -266,4 +266,4 @@ Foretell runs on the preprod test network as a demo. Real-money use would need a
 
 ## License
 
-`TODO`
+MIT. See [LICENSE](LICENSE).

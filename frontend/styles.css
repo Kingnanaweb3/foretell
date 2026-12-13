@@ -256,6 +256,11 @@ h1 .w{display:inline-block}
   .np.dark{display:none}
   .cta-zone{height:132px}
 }
+/* ── pitch deck link under the cards ─────────────────── */
+.pitch-link{text-align:center;margin:28px 0 40px;font-size:14px;letter-spacing:-.01em}
+.pitch-link a{color:var(--ink);opacity:.72;text-decoration:underline;text-underline-offset:4px;transition:opacity 160ms}
+.pitch-link a:hover{opacity:1}
+
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
